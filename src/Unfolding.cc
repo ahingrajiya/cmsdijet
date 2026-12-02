@@ -1,4 +1,7 @@
 #include "../interface/Unfolding.h"
+
+#include <stdexcept>
+
 Unfolding::Unfolding()
 {
 }
@@ -132,17 +135,30 @@ void Unfolding::projections(bool validation, float centMin, float centMax, float
         hEfficiency[i]->SetName(Form("hEfficiency%i_%i_%i", i, (int)centMin, (int)centMax));
     }
 }
+// Purity = matched reco / total reco. The matched entries are a subset of the total, with the same
+// weights, so the errors are binomial (option "B", which handles weighted histograms), not those of two
+// independent histograms.
 TH1D* Unfolding::purity(TH1D* totalReco, TH1D* matchedReco)
 {
     TH1D* hPurity_ = (TH1D*)matchedReco->Clone("hPurity_");
-    hPurity_->Divide(totalReco);
+    hPurity_->Divide(matchedReco, totalReco, 1., 1., "B");
     return hPurity_;
 }
 
+// Efficiency correction = total truth / matched truth = 1 / eps, with eps = matched truth / total truth
+// (binomial, as for the purity). 1 / eps has the same relative error as eps.
 TH1D* Unfolding::efficiency(TH1D* totalTruth, TH1D* matchedtruth)
 {
+    TH1D* eps = (TH1D*)matchedtruth->Clone("eps_");
+    eps->Divide(matchedtruth, totalTruth, 1., 1., "B");
     TH1D* hEfficiency_ = (TH1D*)totalTruth->Clone("hEfficiency_");
-    hEfficiency_->Divide(matchedtruth);
+    for (int i = 0; i <= eps->GetNbinsX() + 1; ++i)
+    {
+        const double e = eps->GetBinContent(i);
+        hEfficiency_->SetBinContent(i, e > 0 ? 1. / e : 0.);
+        hEfficiency_->SetBinError(i, e > 0 ? eps->GetBinError(i) / (e * e) : 0.);
+    }
+    delete eps;
     return hEfficiency_;
 }
 
@@ -175,43 +191,44 @@ void Unfolding::performUnfolding()
     std::vector<TH1D*> priorErrHisto;
     std::vector<TH1D*> iterErrHisto;
 
-    if (fMultCentBinsData.size() != fMultCentBinsMC.size() || fMultCentBinsData.size() != 2)
+    // Centrality ranges. Validation runs over the MC ranges alone. Data unfolding takes either one MC
+    // range per data range (the same edges), or a single MC range whose response unfolds every data
+    // range (e.g. MC {0, 160}, data {0, 20, 40, 80, 120, 160}); its outputs are named by the data range.
+    const bool oneMCRange = !mcValidation && fMultCentBinsMC.size() == 2 && fMultCentBinsData.size() > 2;
+    if (!mcValidation && !oneMCRange && fMultCentBinsData.size() != fMultCentBinsMC.size())
     {
-        std::runtime_error("Centrality Multiplicity Bins are different between MC and Data. Please fix it !");
+        throw std::runtime_error("Unfolding: give MC the same centrality edges as data, or a single MC range for every data range");
     }
-    for (int i = 0; i < fMultCentBinsMC.size() - 1; ++i)
+    const size_t nRanges = (mcValidation ? fMultCentBinsMC.size() : fMultCentBinsData.size()) - 1;
+    for (size_t i = 0; i < nRanges; ++i)
     {
-        if (fMultCentBinsData.size() == fMultCentBinsMC.size())
-        {
-            projections(mcValidation, fMultCentBinsMC[i], fMultCentBinsMC[i + 1], fMultCentBinsData[i], fMultCentBinsData[i + 1]);
-        }
-        else
-        {
-            // projections(mcValidation, fMultCentBinsMC[i], fMultCentBinsMC[i + 1], fMultCentBinsData[0], fMultCentBinsData[1]);
-            continue;
-        }
+        const double mcLo = oneMCRange ? fMultCentBinsMC[0] : fMultCentBinsMC[i];
+        const double mcHi = oneMCRange ? fMultCentBinsMC[1] : fMultCentBinsMC[i + 1];
+        const double dataLo = mcValidation ? mcLo : fMultCentBinsData[i];
+        const double dataHi = mcValidation ? mcHi : fMultCentBinsData[i + 1];
+        projections(mcValidation, mcLo, mcHi, dataLo, dataHi);
         if (mcValidation)
         {
             for (int j = 0; j < 2; ++j)
             {
                 RooUnfoldResponse response(hMatchedReco[j], hMatchedTruth[j], hResponseMatrix[j], "response", "Response Validation");
                 TH1D* validation = unfold(&response, hTotalReco[j], hPurity[j], hEfficiency[j], 1);
-                validation->SetName(Form("Validation%i_%i_%i", j, (int)fMultCentBinsMC[i], (int)fMultCentBinsMC[i + 1]));
+                validation->SetName(Form("Validation%i_%i_%i", j, (int)mcLo, (int)mcHi));
 
                 std::stringstream validation_name;
-                validation_name << "Validation_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1] << "_" << j;
+                validation_name << "Validation_" << mcLo << "_" << mcHi << "_" << j;
                 unfoldValidationHisto = unflattenHistogram(fPtBins, fXjBins, validation, validation_name.str());
                 writeHisto(out, unfoldValidationHisto);
                 unfoldValidationHisto.clear();
 
                 validation_name.str("");
-                validation_name << "Gen_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1] << "_" << j;
+                validation_name << "Gen_" << mcLo << "_" << mcHi << "_" << j;
                 genXjHisto = unflattenHistogram(fPtBins, fXjBins, hTotalTruth[j], validation_name.str());
                 writeHisto(out, genXjHisto);
                 genXjHisto.clear();
 
                 validation_name.str("");
-                validation_name << "Reco_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1] << "_" << j;
+                validation_name << "Reco_" << mcLo << "_" << mcHi << "_" << j;
                 recoXjHisto = unflattenHistogram(fPtBins, fXjBins, hTotalReco[j], validation_name.str());
                 writeHisto(out, recoXjHisto);
                 recoXjHisto.clear();
@@ -219,18 +236,18 @@ void Unfolding::performUnfolding()
 
             RooUnfoldResponse response0(hMatchedReco[0], hMatchedTruth[0], hResponseMatrix[0], "response0", "Response Validation");
             TH1D* unfolded1 = unfold(&response0, hTotalReco[1], hPurity[0], hEfficiency[0], iterations);
-            unfolded1->SetName(Form("Unfolded%i_%i_%i", 1, (int)fMultCentBinsMC[i], (int)fMultCentBinsMC[i + 1]));
+            unfolded1->SetName(Form("Unfolded%i_%i_%i", 1, (int)mcLo, (int)mcHi));
             std::stringstream unfold_name;
-            unfold_name << "Unfolded_" << 1 << "_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1];
+            unfold_name << "Unfolded_" << 1 << "_" << mcLo << "_" << mcHi;
             unfoldedHisto = unflattenHistogram(fPtBins, fXjBins, unfolded1, unfold_name.str());
             writeHisto(out, unfoldedHisto);
             unfoldedHisto.clear();
 
             RooUnfoldResponse response1(hMatchedReco[1], hMatchedTruth[1], hResponseMatrix[1], "response0", "Response Validation");
             TH1D* unfolded0 = unfold(&response1, hTotalReco[0], hPurity[1], hEfficiency[1], iterations);
-            unfolded0->SetName(Form("Unfolded%i_%i_%i", 0, (int)fMultCentBinsMC[i], (int)fMultCentBinsMC[i + 1]));
+            unfolded0->SetName(Form("Unfolded%i_%i_%i", 0, (int)mcLo, (int)mcHi));
             unfold_name.str("");
-            unfold_name << "Unfolded_" << 0 << "_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1];
+            unfold_name << "Unfolded_" << 0 << "_" << mcLo << "_" << mcHi;
             unfoldedHisto = unflattenHistogram(fPtBins, fXjBins, unfolded0, unfold_name.str());
             writeHisto(out, unfoldedHisto);
             unfoldedHisto.clear();
@@ -239,29 +256,29 @@ void Unfolding::performUnfolding()
         {
             RooUnfoldResponse response(hMatchedReco[0], hMatchedTruth[0], hResponseMatrix[0], "response", "Response Validation");
             TH1D* dataUnfold = unfold(&response, hDataReco, hPurity[0], hEfficiency[0], iterations);
-            dataUnfold->SetName(Form("dataUnfold_%i_%i", (int)fMultCentBinsMC[i], (int)fMultCentBinsMC[i + 1]));
+            dataUnfold->SetName(Form("dataUnfold_%i_%i", (int)dataLo, (int)dataHi));
 
             std::stringstream dataUnfold_name;
-            dataUnfold_name << "dataUnfold_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1];
+            dataUnfold_name << "dataUnfold_" << dataLo << "_" << dataHi;
             unfoldedHisto = unflattenHistogram(fPtBins, fXjBins, dataUnfold, dataUnfold_name.str());
 
             writeHisto(out, unfoldedHisto);
             unfoldedHisto.clear();
 
             std::stringstream dataReco_name;
-            dataReco_name << "dataReco_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1];
+            dataReco_name << "dataReco_" << dataLo << "_" << dataHi;
             dataRecoHisto = unflattenHistogram(fPtBins, fXjBins, hDataReco, dataReco_name.str());
             writeHisto(out, dataRecoHisto);
             dataRecoHisto.clear();
 
             std::stringstream gen_name;
-            gen_name << "Gen_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1];
+            gen_name << "Gen_" << dataLo << "_" << dataHi;
             genXjHisto = unflattenHistogram(fPtBins, fXjBins, hTotalTruth[0], gen_name.str());
             writeHisto(out, genXjHisto);
             genXjHisto.clear();
 
             std::stringstream reco_name;
-            reco_name << "Reco_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1];
+            reco_name << "Reco_" << dataLo << "_" << dataHi;
             recoXjHisto = unflattenHistogram(fPtBins, fXjBins, hTotalReco[0], reco_name.str());
             writeHisto(out, recoXjHisto);
             recoXjHisto.clear();
@@ -274,14 +291,14 @@ void Unfolding::performUnfolding()
                 iterErrHisto.clear();
                 RooUnfoldResponse response(hMatchedReco[0], hMatchedTruth[0], hResponseMatrix[0], "response", "Response Validation");
                 TH1D* dataUnfold = unfold(&response, hDataReco, hPurity[0], hEfficiency[0], k);
-                dataUnfold->SetName(Form("dataUnfold_%i_%i", (int)fMultCentBinsMC[i], (int)fMultCentBinsMC[i + 1]));
+                dataUnfold->SetName(Form("dataUnfold_%i_%i", (int)dataLo, (int)dataHi));
 
                 std::stringstream dataUnfold_name;
-                dataUnfold_name << "dataUnfold_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1];
+                dataUnfold_name << "dataUnfold_" << dataLo << "_" << dataHi;
                 unfoldedHisto = unflattenHistogram(fPtBins, fXjBins, dataUnfold, dataUnfold_name.str());
 
                 std::stringstream iterErr_name;
-                iterErr_name << "iterErr_" << fMultCentBinsMC[i] << "_" << fMultCentBinsMC[i + 1] << "_" << k;
+                iterErr_name << "iterErr_" << dataLo << "_" << dataHi << "_" << k;
                 TH1D* iterErr = ErrHist(dataUnfold, Form("IterationErr_%i", iterations), false);
                 iterErrHisto = unflattenHistogram(fPtBins, fXjBins, iterErr, iterErr_name.str());
                 writeHisto(out, iterErrHisto);

@@ -26,26 +26,38 @@ int main()
     std::vector<double> ptBins = {0.0, 20.0, 30.0, 40.0, 50.0, 60., 70., 80., 90., 100., 120., 140., 160., 200.};
 
     std::vector<double> ptBinspPb = {0.0, 20.0, 30.0, 40.0, 50.0, 70., 100., 200.};
-    std::vector<double> centBins = {100.0, 160.0};
+    std::vector<double> centBins = {0.0, 20.0, 40.0, 80.0, 120.0, 160.0};
+    std::vector<double> centBinsMC = {0.0, 160.0};
 
-    unfoldData.setBins(ptBins, xjBins, centBins, multiplicityBins);
-    unfoldData.initialize("/home/abhishek/analysis/pPb/Summed_Files/PYTHIA_HIJING_L50SL20_NewJEC.root",
+    unfoldData.setBins(ptBins, xjBins, multiplicityBins, multiplicityBins);
+    unfoldData.initialize("/home/abhishek/analysis/pPb/Summed_Files/PYTHIA5360_L50SL20_Forest.root",
                           "/home/abhishek/analysis/pPb/Summed_Files/ppRef5360_L50SL20_NewJEC.root");
-    unfoldData.outputFileName("ppRef_Data_Unfolded_3iter_PHResponse.root");
-    unfoldData.setIterations(3);
+    unfoldData.outputFileName("ppRef_Data_Unfolded_10iter_Forest.root");
+    unfoldData.setIterations(10);
     unfoldData.doValidation(false, false);
     unfoldData.performUnfolding();
 
     Unfolding unfoldOOData;
     // std::vector<double> centBins = {70.0, 150.0};
 
-    unfoldOOData.setBins(ptBins, xjBins, multiplicityBins, centBins);
+    unfoldOOData.setBins(ptBins, xjBins, centBins, centBins);
     // unfoldOOData.initialize("/home/abhishek/analysis/pPb/Summed_Files/PYTHIA_HIJING_NewPtBins.root", "/home/abhishek/analysis/pPb/Summed_Files/OOData_NewPtBins.root");
-    unfoldOOData.initialize("/home/abhishek/analysis/pPb/Summed_Files/PYTHIA_HIJING_L50SL20_NewJEC.root", "/home/abhishek/analysis/pPb/Summed_Files/OOData_L50SL20.root");
-    unfoldOOData.outputFileName("OO_ATLAS_CentBins_ATLAS_PtBins_120_160.root");
+    unfoldOOData.initialize("/home/abhishek/analysis/pPb/Summed_Files/PYTHIA_HIJING_L50SL20_Forest.root", "/home/abhishek/analysis/pPb/Summed_Files/OOData_L50SL20.root");
+    unfoldOOData.outputFileName("OO_ATLAS_CentBins_ATLAS_PtBins_Forest.root");
     unfoldOOData.setIterations(3);
     unfoldOOData.doValidation(false, false);
-    // unfoldOOData.performUnfolding();
+    unfoldOOData.performUnfolding();
+
+    // OO data in the standard centrality classes, all unfolded with one centrality-integrated MC
+    // response (PYTHIA+HIJING 0-80%, hiBin centBinsMC); the outputs are named by the data class.
+    Unfolding unfoldOODataMCIntegrated;
+    unfoldOODataMCIntegrated.setBins(ptBins, xjBins, centBinsMC, centBins);  // MC bins, then data bins
+    unfoldOODataMCIntegrated.initialize("/home/abhishek/analysis/pPb/Summed_Files/PYTHIA_HIJING_L50SL20_Forest.root",
+                                        "/home/abhishek/analysis/pPb/Summed_Files/OOData_L50SL20.root");
+    unfoldOODataMCIntegrated.outputFileName("OO_ATLAS_CentBins_ATLAS_PtBins_Forest_MC0_80.root");
+    unfoldOODataMCIntegrated.setIterations(3);
+    unfoldOODataMCIntegrated.doValidation(false, false);
+    unfoldOODataMCIntegrated.performUnfolding();
 
     Unfolding unfoldpPbData;
 
