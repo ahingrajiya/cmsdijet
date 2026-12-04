@@ -58,6 +58,7 @@ ForestReader::~ForestReader()
     if (fUseJets) delete fJetTree;
     if (fTrkTree) delete fTrkTree;
     if (fGenTrkTree) delete fGenTrkTree;
+    if (fRhoTree) delete fRhoTree;
     if (fJEC) delete fJEC;
     if (fJEU) delete fJEU;
     if (fEventCut) delete fEventCut;
@@ -75,6 +76,7 @@ void ForestReader::clearVariables()
     fHiBin = {-1};
     fPtHatWeight = {-1.f};
     fPtHat = {-1.f};
+    fRho = {-1.f};
     fHiHFMinus = {-1.f};
     fHiHFPlus = {-1.f};
     fHiHFPF = {-1.f};
@@ -100,6 +102,7 @@ void ForestReader::clearVariables()
         if (i < 1000)
         {
             fRawJetPt[i] = {0.f};
+            fRecoJetArea[i] = {0.f};
             fRecoJetPt[i] = {0.f};
             fRecoJetEta[i] = {0.f};
             fRecoJetPhi[i] = {0.f};
@@ -737,6 +740,12 @@ Int_t ForestReader::setupChains()
         fGenTrkTree = new TChain("HiGenParticleAna/hi");
         std::cout << "Setting Tree for Generated Tracks : " << fGenTrkTree->GetName() << "\t [Done]" << std::endl;
     }
+    // Use rho tree (rho is an input of L1FastJet)
+    if (fUseRhoTree)
+    {
+        fRhoTree = new TChain("ggHiNtuplizer/EventTree");
+        std::cout << "Setting Tree for rho : " << fRhoTree->GetName() << "\t [Done]" << std::endl;
+    }
     std::cout << ">>>>>>>>>>>>>>>>>Tree Setting \t[DONE]<<<<<<<<<<<<<<<<<<<\n";
     std::cout << std::endl;
 
@@ -765,6 +774,7 @@ Int_t ForestReader::setupChains()
             if (fUseTrackBranch) fTrkTree->Add(input.Data());
             if (fIsMc && fUseGenTrackBranch) fGenTrkTree->Add(input.Data());
             if (fUseHltBranch) fHltTree->Add(input.Data());
+            if (fUseRhoTree) fRhoTree->Add(input.Data());
 
             if (fEventsToProcess == -1)
             {
@@ -822,6 +832,7 @@ Int_t ForestReader::setupChains()
                         if (fUseJets) fJetTree->Add(file.c_str());
                         if (fUseTrackBranch) fTrkTree->Add(file.c_str());
                         if (fIsMc && fUseGenTrackBranch) fGenTrkTree->Add(file.c_str());
+                        if (fUseRhoTree) fRhoTree->Add(file.c_str());
                         ++nFiles;
                     }  // if(ftmp && !ftmp->IsZombie() && ftmp->GetNkeys())
 
@@ -862,6 +873,14 @@ void ForestReader::setupBranches()
     if (fUseJets) fJetTree->SetBranchStatus("*", 0);
     if (fUseTrackBranch) fTrkTree->SetBranchStatus("*", 0);
     if (fUseGenTrackBranch && fIsMc) fGenTrkTree->SetBranchStatus("*", 0);
+    if (fUseRhoTree) fRhoTree->SetBranchStatus("*", 0);
+
+    // Rho for the JEC (L1FastJet)
+    if (fUseRhoTree)
+    {
+        fRhoTree->SetBranchStatus("rho", 1);
+        fRhoTree->SetBranchAddress("rho", &fRho);
+    }
 
     // enable branches of interest -> see definition of each variables above
 
@@ -1018,6 +1037,19 @@ void ForestReader::setupBranches()
         fJetTree->SetBranchAddress("jtphi", &fRecoJetPhi);
         fJetTree->SetBranchAddress("WTAeta", &fRecoJetWTAEta);
         fJetTree->SetBranchAddress("WTAphi", &fRecoJetWTAPhi);
+
+        // Jet area for the JEC (L1FastJet). Forests have jtarea; skims do not, and then a constant is used.
+        fHasJetArea = (fJetTree->GetBranch("jtarea") != nullptr);
+        if (fHasJetArea)
+        {
+            fJetTree->SetBranchStatus("jtarea", 1);
+            fJetTree->SetBranchAddress("jtarea", &fRecoJetArea);
+            std::cout << "JEC jet area read from " << fJetTree->GetName() << " jtarea" << std::endl;
+        }
+        else
+        {
+            std::cout << "[WARNING] " << fJetTree->GetName() << " has no jtarea branch: the JEC uses a jet area of " << fDefaultJetArea << std::endl;
+        }
 
         if (fUseJetID && fJetIDType == 2)
         {
@@ -1224,6 +1256,9 @@ void ForestReader::report()
         {
             report << "JEC File Name                :\t " << fJECFiles[j] << "\n";
         }
+        report << "JEC Jet Area                 :\t " << Form("jtarea branch (constant %g if the branch is missing)", fDefaultJetArea) << "\n";
+        report << "JEC Rho                      :\t "
+               << (fUseRhoTree ? TString("ggHiNtuplizer/EventTree rho") : TString(Form("constant %g GeV", fDefaultRho))) << "\n";
     }
 
     if (!fIsMc)
@@ -1296,7 +1331,7 @@ void ForestReader::setupFileOffsets()
     // readEvent() needs every chain's file offsets, which GetEntries() does not fill; loading the
     // last entry does.
     fChains.clear();
-    for (TChain* chain : {fEventTree, fHltTree, fSkimTree, fJetTree, fTrkTree, fGenTrkTree})
+    for (TChain* chain : {fEventTree, fHltTree, fSkimTree, fJetTree, fTrkTree, fGenTrkTree, fRhoTree})
         if (chain) fChains.push_back(chain);
     for (TChain* chain : fChains)
         if (chain->GetEntries() > 0) chain->LoadTree(chain->GetEntries() - 1);
@@ -1330,6 +1365,7 @@ Bool_t ForestReader::treesInStep(TFile* f) const
     if (fUseJets) trees.push_back(Form("%s/t", fJetCollection.Data()));
     if (fUseTrackBranch) trees.push_back(TString(fTrackTreeName) + "/trackTree");
     if (fIsMc && fUseGenTrackBranch) trees.push_back("HiGenParticleAna/hi");
+    if (fUseRhoTree) trees.push_back("ggHiNtuplizer/EventTree");
     for (const TString& path : trees)
     {
         TTree* t = (TTree*)f->Get(path);
@@ -1499,6 +1535,9 @@ Event* ForestReader::returnEvent()
                 fJEC->SetJetPT(fRawJetPt[iJet]);
                 fJEC->SetJetEta(fRecoJetEta[iJet]);
                 fJEC->SetJetPhi(fRecoJetPhi[iJet]);
+                // L1FastJet needs the jet area and rho; levels that do not use them (L2Relative, residuals) ignore them
+                fJEC->SetJetArea(fHasJetArea ? fRecoJetArea[iJet] : fDefaultJetArea);
+                fJEC->SetRho(fUseRhoTree ? fRho : fDefaultRho);
                 pTcorr = fJEC->GetCorrectedPT();
                 if (fApplyJetJESCorrections)
                 {

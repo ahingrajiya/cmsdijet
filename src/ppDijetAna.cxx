@@ -40,7 +40,7 @@ int main(int argc, char* argv[])
     std::vector<std::string> filters{"pBeamScrapingFilter", "pPAprimaryVertexFilter", "HBHENoiseFilterResultRun2Loose"};
     // std::string path2DijetWeight = "../aux_files/pp_5020/Dijet_Weight/PYTHIA_DiJetWeight_Table.root";
     std::string path2DijetWeight = "../aux_files/pp_5360/Dijet_Weight/DiJetWeight.root";
-    HistoConfig writeConfig = {true, false, false, false, false, false, false, false};
+    HistoConfig writeConfig = {true, true, true, true, false, true, false, true};
 
     if (argc <= 1)
     {
@@ -114,6 +114,13 @@ int main(int argc, char* argv[])
     reader->setUseJetID();
     reader->setJetIDType(2);
     reader->addJECFile(JECFiles);
+    if (collYear == 2024)
+    {
+        // L1FastJet needs rho. ppRef data forests store it in ggHiNtuplizer/EventTree; the PYTHIA forest does not,
+        // so MC uses a fixed value. This L1 depends on rho only through (rho + 50), so the fixed value matters little.
+        if (!isMC) reader->setUseRhoTree();
+        reader->setDefaultRho(1.5);  // mean rho of the 2024 ppRef data forest
+    }
     if (collEnergyGeV == 8160)
     {
         reader->setStoreLocation(true);

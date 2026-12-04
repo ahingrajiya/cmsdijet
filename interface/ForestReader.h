@@ -146,6 +146,12 @@ class ForestReader : public BaseReader
 
     ///@brief Add JEC files to the list of JEC files
     void addJECFile(const std::vector<std::string> files) { fJECFiles = files; }
+    ///@brief Read rho for the JEC (L1FastJet) from ggHiNtuplizer/EventTree. Every input file must contain that tree
+    void setUseRhoTree(const Bool_t& useRho = kTRUE) { fUseRhoTree = {useRho}; }
+    ///@brief Rho (GeV) given to the JEC when it is not read from ggHiNtuplizer/EventTree
+    void setDefaultRho(const Float_t& rho) { fDefaultRho = {rho}; }
+    ///@brief Jet area given to the JEC when the jet tree has no jtarea branch (skims)
+    void setDefaultJetArea(const Float_t& area) { fDefaultJetArea = {area}; }
     ///@brief Add JEU files to the list of JEU files
     void addJEUFile(const Char_t* name = "Autumn18_HI_V8_MC_L2Relative_AK4PF") { fJEUFiles.push_back(name); }
     /// @brief Apply jet pT-smearing
@@ -369,6 +375,10 @@ class ForestReader : public BaseReader
     TChain* fTrkTree{nullptr};
     /// @brief Chain containing Monte Carlo tracks
     TChain* fGenTrkTree{nullptr};
+    /// @brief Chain containing rho (ggHiNtuplizer/EventTree), read only with setUseRhoTree()
+    TChain* fRhoTree{nullptr};
+    /// @brief Read rho from fRhoTree
+    Bool_t fUseRhoTree{kFALSE};
 
     /// @brief Name of the particle flow tree (e.g. akCs4PFJetAnalyzer for PbPb or ak4PFJetAnalyzer for pp)
     TString fJetCollection;
@@ -397,6 +407,10 @@ class ForestReader : public BaseReader
     Float_t fPtHatWeight;
     /// @brief ptHat (initial parton pT) - from generator level
     Float_t fPtHat;
+    /// @brief Event energy density rho (GeV), from ggHiNtuplizer/EventTree
+    Float_t fRho;
+    /// @brief Rho given to the JEC when it is not read from a tree
+    Float_t fDefaultRho{0.f};
 
     ///@note
     ///  HiHFPlus/Minus is set up such a way Pb should always refere to fHiHFMinus
@@ -444,6 +458,12 @@ class ForestReader : public BaseReader
     Float_t fRecoJetPt[1000];
     /// @brief Reconstructed jet uncorrected transverse momentume  (without JEC)
     Float_t fRawJetPt[1000];
+    /// @brief Reconstructed jet area (jtarea), used by the JEC (L1FastJet)
+    Float_t fRecoJetArea[1000];
+    /// @brief The jet tree has a jtarea branch
+    Bool_t fHasJetArea{kFALSE};
+    /// @brief Jet area given to the JEC when there is no jtarea branch (pi * 0.4^2 for R = 0.4)
+    Float_t fDefaultJetArea{0.503f};
     /// @brief Pseudorapidity of reconstructed jet
     Float_t fRecoJetEta[1000];
     /// @brief Azimuthal angle of reconstructed jet
