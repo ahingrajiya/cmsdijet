@@ -13,6 +13,9 @@ DataSet=$1
 files_per_job=$2
 energy=$3
 doBuild=$4
+# Optional pileup rejection: keep events with 1 to maxVertices primary vertices (1 = exactly one).
+# 0 or absent: no cut. With a cut the outputs go to <energy>_<N>Vtx/ next to the standard ones.
+maxVertices=${5:-0}
 
 # The job sets up this same CMSSW release from CVMFS, so it must be known here
 if [ -z "${CMSSW_VERSION}" ] || [ -z "${SCRAM_ARCH}" ]; then
@@ -52,6 +55,13 @@ if [ "$DataSet" -gt 2 ]; then
     exit 1
 fi
 
+if [ "$maxVertices" -gt 0 ]; then
+    output_path="${output_path%/}_${maxVertices}Vtx/"
+    sample_prefix="${sample_prefix}_${maxVertices}Vtx"
+    echo "Keeping events with 1 to ${maxVertices} primary vertices"
+fi
+mkdir -p "${output_path}"
+
 echo "Input File List : ${input_files_list}"
 
 # Pack everything ppDijetAna needs at runtime. Paths stay relative to EXEC_PATH,
@@ -88,7 +98,7 @@ EOF
     for file in ${file_list}/*.txt; do
         cat <<EOF >> processing/pp_${subfile%.*}.sub
 transfer_input_files    = ${EXEC_PATH}/processing/sandbox_pp.tgz, ${file_list}/$(basename "$file")
-arguments               = $(basename "$file") ${output_path}${sample_prefix}_PD${PD_Number}_${jobid}.root ${isMC} ${energy}
+arguments               = $(basename "$file") ${output_path}${sample_prefix}_PD${PD_Number}_${jobid}.root ${isMC} ${energy} ${maxVertices}
 output                  = processing/condor/logs/${sample_prefix}_PD${PD_Number}_${jobid}.out
 error                   = processing/condor/logs/${sample_prefix}_PD${PD_Number}_${jobid}.err
 log                     = processing/condor/logs/${sample_prefix}_PD${PD_Number}_${jobid}.log

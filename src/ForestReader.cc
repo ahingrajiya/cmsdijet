@@ -1202,6 +1202,18 @@ void ForestReader::setupBranches()
 
     }  // if ( fUseTrackBranch )
 
+    // Primary vertices, from the MiniAOD track tree
+    if (fUseVertexCount)
+    {
+        if (!fUseTrackBranch || !fIsMiniAOD)
+        {
+            std::cerr << "ForestReader: useVertexCount() needs the MiniAOD track tree (useTrackBranch). Terminating." << std::endl;
+            exit(1);
+        }
+        fTrkTree->SetBranchStatus("isFakeVtx", 1);
+        fTrkTree->SetBranchAddress("isFakeVtx", &fVertexIsFakeVec);
+    }
+
     // Gen particle quantities
     if (fIsMc && fUseGenTrackBranch)
     {
@@ -1248,6 +1260,7 @@ void ForestReader::report()
     report << "Use Jet Branch               :\t " << fUseJets << "\n";
     report << "Jet Collection Name          :\t " << fJetCollection << "\n";
     report << "Use Track Branch             :\t " << fUseTrackBranch << "\n";
+    report << "Count Primary Vertices       :\t " << fUseVertexCount << "\n";
     report << "Use Gen Tracks               :\t " << fUseGenTrackBranch << "\n";
 
     if (!fJECFiles.empty())
@@ -1708,6 +1721,15 @@ Event* ForestReader::returnEvent()
             }
         }
         fEvent->setMultiplicity(iRecoMult);
+    }
+
+    // Number of reconstructed primary vertices without the fake (beam-spot) one; the size of isFakeVtx is nVtx
+    if (fUseVertexCount)
+    {
+        Int_t nGoodVertices = 0;
+        for (const bool isFake : *fVertexIsFakeVec)
+            if (!isFake) ++nGoodVertices;
+        fEvent->setNVertices(nGoodVertices);
     }
 
     if (fIs_OO && fIsSkim)

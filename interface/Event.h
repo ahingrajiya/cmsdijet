@@ -93,6 +93,8 @@ class Event : public TObject
     void setHiHFPF(const Float_t& hiHFPF) { fHiHFPF = hiHFPF; }
     /// @brief set Impact parameter
     void setImpactPara(const float& impactPara) { fImpactParameter = impactPara; }
+    /// @brief Set number of reconstructed non-fake primary vertices
+    void setNVertices(const Int_t& n) { fNVertices = n; }
 
     /// @brief  Print event information
     void print();
@@ -146,6 +148,8 @@ class Event : public TObject
     int pythiaMultiplicity() const { return fPYTHIAMultiplicity; }
     /// @brief Rerturns impact parameter
     float impactParameter() const { return fImpactParameter; }
+    /// @brief Return number of reconstructed non-fake primary vertices (-1 if not read, see ForestReader::useVertexCount)
+    Int_t nVertices() const { return fNVertices; }
     ///@brief Return HiHFPF
     Float_t hiHFPF() const { return fHiHFPF; }
     /// @brief Return pointer to a collection of tracks
@@ -210,6 +214,8 @@ class Event : public TObject
     std::vector<std::pair<std::string, Int_t>> fSkimFilterNamesAndValues;
     /// @brief Impact parameter
     float fImpactParameter;
+    /// @brief Number of reconstructed non-fake primary vertices (-1 if not read)
+    Int_t fNVertices;
 
     /// @brief Reco jet collection
     RecoJetCollection* fRecoJetCollection;

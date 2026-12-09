@@ -85,6 +85,14 @@ class EventCut
         fMultiplicity[0] = low;
         fMultiplicity[1] = hi;
     }
+    ///@brief Set limits on the number of reconstructed non-fake primary vertices. Needs ForestReader::useVertexCount();
+    /// events whose vertices were not counted fail this cut once it is set
+    void setNVertices(const Int_t &lo = 1, const Int_t &hi = 1)
+    {
+        fNVertices[0] = lo;
+        fNVertices[1] = hi;
+        fUseNVerticesCut = kTRUE;
+    }
     /// @brief Print information each event
     void setVerbose() { fVerbose = kTRUE; }
 
@@ -117,6 +125,10 @@ class EventCut
     Bool_t fVerbose;
     /// @brief Multiplicitu cits
     Int_t fMultiplicity[2];
+    /// @brief Cut on the number of reconstructed non-fake primary vertices
+    Int_t fNVertices[2]{0, 1000000};
+    /// @brief Apply the cut on the number of vertices (set by setNVertices)
+    Bool_t fUseNVerticesCut{kFALSE};
 
     /// @brief Number of events passed cut
     Long64_t fEventsPassed;

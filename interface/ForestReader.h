@@ -138,6 +138,9 @@ class ForestReader : public BaseReader
         fTrackTreeName = trackTree;
         fUseTrackBranch = {kTRUE};
     }
+    /// @brief Count the reconstructed non-fake primary vertices of each event (nVtx and isFakeVtx of the MiniAOD track tree,
+    /// so useTrackBranch() is needed too); the count is Event::nVertices(), cut on with EventCut::setNVertices()
+    void useVertexCount() { fUseVertexCount = {kTRUE}; }
 
     /// @brief Set colliding energy
     void setCollidingEnergy(const Int_t& ene = 5020) { fCollidingEnergyGeV = {ene}; }
@@ -379,6 +382,8 @@ class ForestReader : public BaseReader
     TChain* fRhoTree{nullptr};
     /// @brief Read rho from fRhoTree
     Bool_t fUseRhoTree{kFALSE};
+    /// @brief Read the primary vertices from the track tree (useVertexCount)
+    Bool_t fUseVertexCount{kFALSE};
 
     /// @brief Name of the particle flow tree (e.g. akCs4PFJetAnalyzer for PbPb or ak4PFJetAnalyzer for pp)
     TString fJetCollection;
@@ -607,6 +612,8 @@ class ForestReader : public BaseReader
     std::vector<Char_t>* fTrackNLayersVec = new std::vector<Char_t>();
     /// @brief Tracker steps MVA selection
     std::vector<bool>* fTrackHighPurityVec = new std::vector<bool>();
+    /// @brief Fake flag of each reconstructed primary vertex (the beam-spot vertex of events without a real one)
+    std::vector<bool>* fVertexIsFakeVec = new std::vector<bool>();
 
     //
     // Monte Carlo tracks

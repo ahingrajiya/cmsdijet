@@ -16,7 +16,7 @@
 Event::Event() :
     TObject(), fRunId{0}, fEventId{0}, fLumi{0}, fVx{0}, fVy{0}, fVz{0}, fHiBin{-1}, fHiBinShifted{-10}, fPtHat{-1}, fPtHatWeight{-1}, fNBadJets{0}, fMult{10},
     fGenMult{0}, fEventNumber{0}, fGenJetsCollectionIsFilled{kFALSE}, fCorrectedNtrkoff{0}, fHiHFMinus{0}, fHiHFPlus{0}, fSubEventMultiplicity{-1},
-    fPYTHIAMultiplicity{-1}, fHiHFPF{0.}, fImpactParameter{-1.}
+    fPYTHIAMultiplicity{-1}, fHiHFPF{0.}, fImpactParameter{-1.}, fNVertices{-1}
 {
     fRecoJetCollection = new RecoJetCollection{};
     fGenJetCollection = new GenJetCollection{};
@@ -34,7 +34,7 @@ Event::Event(const UInt_t& runId, const ULong64_t& eventId, const UInt_t& lumi, 
     TObject(), fRunId{runId}, fEventId{eventId}, fLumi{lumi}, fVx{vx}, fVy{vy}, fVz{vz}, fHiBin{(Short_t)hiBin}, fHiBinShifted{(Short_t)hiBinShifted}, fPtHat{ptHat},
     fPtHatWeight{w}, fNBadJets{(UChar_t)nBadJets}, fMult{(UShort_t)mult}, fGenMult{(UShort_t)genMult}, fGenJetsCollectionIsFilled{kFALSE}, fEventNumber{eveNumber},
     fHiHFMinus{hiHFMinus}, fHiHFPlus{hiHFPlus}, fCorrectedNtrkoff{corrNtrkoff}, fSubEventMultiplicity{subEventMult}, fPYTHIAMultiplicity{pythiaMult}, fHiHFPF{hiHFPF},
-    fImpactParameter{impactPara}
+    fImpactParameter{impactPara}, fNVertices{-1}
 {
     // Create new collections
     fRecoJetCollection = new RecoJetCollection{};

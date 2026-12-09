@@ -45,7 +45,7 @@ int main(int argc, char* argv[])
     if (argc <= 1)
     {
         std::cerr << "Too few arguments passed. Terminating !" << std::endl;
-        std::cerr << "Usage: " << "./ppDijetAna inputFileList outputFileName isMC" << std::endl;
+        std::cerr << "Usage: " << "./ppDijetAna inputFileList outputFileName isMC collEnergyGeV [maxVertices]" << std::endl;
         return -1;
     }
 
@@ -53,6 +53,9 @@ int main(int argc, char* argv[])
     oFileName = argv[2];
     isMC = atoi(argv[3]);
     collEnergyGeV = atoi(argv[4]);
+    // Optional pileup rejection: keep only events with 1 to maxVertices reconstructed non-fake primary vertices
+    // (1 = exactly one vertex). 0 or absent: no cut
+    const Int_t maxVertices = (argc > 5) ? atoi(argv[5]) : 0;
 
     if (collEnergyGeV == 5360)
     {
@@ -82,6 +85,7 @@ int main(int argc, char* argv[])
     EventCut* eventCut = new EventCut{};
     eventCut->setVz(-15., 15.);
     eventCut->setMultiplicty(0, 10000);
+    if (maxVertices > 0) eventCut->setNVertices(1, maxVertices);
     // if (isMC)
     // {
     //     eventCut->setPtHat(50., 10000.);
@@ -133,6 +137,7 @@ int main(int argc, char* argv[])
         reader->setStoreLocation(true);
         // }
     }
+    if (maxVertices > 0) reader->useVertexCount();  // needs the track tree (5360 only)
 
     if (isMC && collEnergyGeV == 5020)
     {

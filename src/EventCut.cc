@@ -37,6 +37,7 @@ void EventCut::report()
     report += TString::Format("HiBin           :\t %d <= HiBin <= %d\n", fHiBin[0], fHiBin[1]);
     report += TString::Format("Multiplicity    :\t %d <= Multiplicity <= %d\n", fMultiplicity[0], fMultiplicity[1]);
     report += TString::Format("pThat           :\t %f < pThat <= %f\n", fPtHat[0], fPtHat[1]);
+    if (fUseNVerticesCut) report += TString::Format("NVertices       :\t %d <= non-fake primary vertices <= %d\n", fNVertices[0], fNVertices[1]);
 
     std::cout << report.Data() << std::endl;
 }
@@ -81,6 +82,14 @@ Bool_t EventCut::pass(const Event* ev)
         std::cout << Form("multiplicty   : %i <= %i <= %i  \t %s \n", fMultiplicity[0], ev->multiplicity(), fMultiplicity[1], (goodMultiplicity) ? "true" : "false");
     }
 
+    // nVertices() is -1 when the vertices were not read; it then fails an active cut
+    const Bool_t goodNVertices = !fUseNVerticesCut || ((fNVertices[0] <= ev->nVertices()) && (ev->nVertices() <= fNVertices[1]));
+
+    if (fVerbose && fUseNVerticesCut)
+    {
+        std::cout << Form("nVertices     : %i <= %i <= %i  \t %s \n", fNVertices[0], ev->nVertices(), fNVertices[1], (goodNVertices) ? "true" : "false");
+    }
+
     Bool_t goodFilter = kTRUE;
 
     for (size_t i = 0; i < ev->skimFilterNamesAndValues().size(); i++)
@@ -109,7 +118,7 @@ Bool_t EventCut::pass(const Event* ev)
         }
     }
 
-    Bool_t passEvent = goodVz && goodHiBin && goodPtHat && goodMultiplicity && goodFilter && goodHiBinShifted && goodTrigger;
+    Bool_t passEvent = goodVz && goodHiBin && goodPtHat && goodMultiplicity && goodNVertices && goodFilter && goodHiBinShifted && goodTrigger;
     (passEvent) ? fEventsPassed++ : fEventsFailed++;
 
     return passEvent;

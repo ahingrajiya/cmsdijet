@@ -7,6 +7,7 @@ input_file_list=$1
 output_file=$2
 ismc=$3
 collenergy=$4
+maxvertices=${5:-0}  # optional: keep events with 1 to maxvertices primary vertices (1 = exactly one); 0 = no cut
 
 echo "Host: $(hostname)   Start: $(date)"
 
@@ -22,4 +23,4 @@ tar -xzf sandbox_pp.tgz || { echo "sandbox unpack failed"; exit 1; }
 export LD_LIBRARY_PATH="${_CONDOR_SCRATCH_DIR}/build:${LD_LIBRARY_PATH}"
 
 cd executions_dir || exit 1
-./ppDijetAna "${_CONDOR_SCRATCH_DIR}/${input_file_list}" "${output_file}" "${ismc}" "${collenergy}"
+./ppDijetAna "${_CONDOR_SCRATCH_DIR}/${input_file_list}" "${output_file}" "${ismc}" "${collenergy}" "${maxvertices}"
