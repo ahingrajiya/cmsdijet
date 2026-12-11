@@ -21,6 +21,10 @@
 #include "Rtypes.h"
 #include "TObject.h"
 
+// C++ headers
+#include <memory>
+#include <utility>
+
 //________________
 class Manager
 {
@@ -40,20 +44,20 @@ class Manager
     /// @brief Report details
     void report();
 
-    /// @brief Add analysis to the collection
-    void addAnalysis(BaseAnalysis* ana) { fAnalysisCollection->push_back(ana); }
-    /// @brief Set event reader
-    void setEventReader(BaseReader* reader) { fEventReader = reader; }
+    /// @brief Add analysis to the collection; the manager owns it
+    void addAnalysis(std::unique_ptr<BaseAnalysis> ana) { fAnalysisCollection.push_back(std::move(ana)); }
+    /// @brief Set event reader; the manager owns it
+    void setEventReader(std::unique_ptr<BaseReader> reader) { fEventReader = std::move(reader); }
 
    private:
-    /// @brief Pointer to analysis collection
-    AnalysisCollection* fAnalysisCollection;
-    /// @brief Poiter to event reader
-    BaseReader* fEventReader;
+    /// @brief Event reader. Declared before the analyses, so that they are deleted first (they may use the reader)
+    std::unique_ptr<BaseReader> fEventReader;  //!
+    /// @brief Analysis collection
+    AnalysisCollection fAnalysisCollection;  //!
     /// Number of events in input
-    Long64_t fEventsInChain;
+    long long fEventsInChain;
 
     ClassDef(Manager, 0)
 };
 
-#endif  // #define ANALYSISMANAGER_H
+#endif  // #define ANALYSISMANAGER_H

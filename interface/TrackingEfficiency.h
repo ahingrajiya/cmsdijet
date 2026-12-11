@@ -1,8 +1,8 @@
 /**
  * @file TrackingEfficiency.h
  * @author Abhishek Hingrajiya (abhi.h123@gmail.com)
- * @brief Tracking Efficiency classes for three different collision systems
- * @version 0.1
+ * @brief Tracking efficiency corrections for pPb and OO (PbPb uses TrkEff2018PbPb)
+ * @version 0.2
  * @date 2026-08-03
  *
  * @copyright Copyright (c) 2026
@@ -12,63 +12,51 @@
 #ifndef TrackingEfficiency_H
 #define TrackingEfficiency_H
 
-#include "TFile.h"
+// ROOT headers
 #include "TH2.h"
 #include "TH3.h"
-#include "TMath.h"
-// C++ headers
-#include <iostream>
 
+// C++ headers
+#include <memory>
+#include <string>
+
+/// @brief pPb tracking correction from one file with efficiency (and, for EPOS, fake rate) vs (eta, pT).
+/// The histograms are copied into memory when constructed and the file is closed again.
 class TrkEfficiencypPb
 {
    public:
-    TrkEfficiencypPb(const std::string filePath = "", const std::string underlyingEventTypeName = "");
-    ~TrkEfficiencypPb();
+    /// @param filePath file with rTotalEff3D_0 (and rTotalFake3D_0 for EPOS)
+    /// @param generator underlying-event generator of the table: "EPOS" (efficiency and fake rate) or "HIJING" (efficiency
+    /// only). Throws std::runtime_error for another name, a file that cannot be opened or a missing histogram
+    TrkEfficiencypPb(const std::string& filePath, const std::string& generator);
 
-    /// @brief Get correction factor for tracking efficiency
-    double getCorrection(const float& pt, const float& eta);
+    /// @brief Correction factor 1 / (efficiency / (1 - fake rate)); 1 where that ratio is not inside (0.0001, 0.9999);
+    /// 0 outside |eta| <= 2.4, 0 < pT <= 500
+    double getCorrection(float pt, float eta) const;
 
    private:
-    /// @brief Check if the track is within bounds
-    /// @param pt Pt bound is between 0 and 500
-    /// @param eta Eta bound is between -2.4 and 2.4
-    /// @return Return true if the track is within bounds
-    bool checkBound(const float& pt, const float& eta);
-
-    /// @brief Tracking efficiency table
-    TFile* fTrkEffFile = nullptr;
-
-    /// @brief Tracking efficiency histogram
-    TH2D* fTrkEffHist = nullptr;
-
-    ///@brief Tracking fake rate histogram
-    TH2D* fTrkFakeHist = nullptr;
-
-    ///@brief Tracking correction histogram
-    TH2D* fTrkCorrHist = nullptr;
-
-    /// @brief Boolean to set using hijing
-    bool fuseHIJING = kFALSE;
-
-    /// @brief Boolean to set using epos
-    bool fuseEPOS = kFALSE;
+    std::unique_ptr<TH2D> fEfficiency;
+    /// @brief EPOS only (HIJING: no fake-rate correction)
+    std::unique_ptr<TH2D> fFakeRate;
 };
 
+/// @brief OO tracking correction: efficiency (QCD sample) and fake rate (minimum-bias sample) vs (eta, pT, hiBin).
+/// The histograms are copied into memory when constructed and the files are closed again.
 class TrkEfficiencyOO
 {
    public:
-    TrkEfficiencyOO(const std::string mbFile = "", const std::string qcdFile = "");
-    ~TrkEfficiencyOO();
+    /// @param mbFile minimum-bias file with the fake rate hFak_3D
+    /// @param qcdFile QCD file with the efficiency hEff_3D
+    /// Throws std::runtime_error for a file that cannot be opened or a missing histogram
+    TrkEfficiencyOO(const std::string& mbFile, const std::string& qcdFile);
 
-    double getCorrection(const float& pt, const float& eta, const float& hiBin);
+    /// @brief Correction factor 1 / (efficiency / (1 - fake rate)); 1 where that ratio is not inside (0.0001, 0.9999);
+    /// 0 outside 0.4 < pT < 300, |eta| < 2.4, 0 <= hiBin <= 200
+    double getCorrection(float pt, float eta, int hiBin) const;
 
    private:
-    TFile* fMBFile = nullptr;
-    TFile* fQCDFile = nullptr;
-    TH3F* fTrkEffHist = nullptr;
-    TH3F* fTrkFakeHist = nullptr;
-
-    bool checkBound(const float& pt, const float& eta, const float& hiBin);
+    std::unique_ptr<TH3F> fEfficiency;
+    std::unique_ptr<TH3F> fFakeRate;
 };
 
 #endif

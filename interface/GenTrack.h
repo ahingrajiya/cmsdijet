@@ -12,42 +12,35 @@
 #ifndef GenTrack_h
 #define GenTrack_h
 
-// ROOT headers
+// JetAnalysis headers
 #include "BaseTrack.h"
-#include "TObject.h"
 
 //_________________
+/// @brief Generated particle (a plain value type, see BaseTrack)
 class GenTrack : public BaseTrack
 {
    public:
-    /// @brief constructor
-    GenTrack();
-    /// @brief destructor
-    virtual ~GenTrack() {}
-
     /// Setter
 
     ///@brief Set Particle Identification
-    void setTrackPDGID(const Int_t &pdg) { fPDGID = {pdg}; }
+    void setTrackPDGID(int pdg) { fPDGID = pdg; }
     ///@brief Set Subevent
-    void setTrackSube(const Char_t &sube) { fSube = {sube}; }
+    void setTrackSube(char sube) { fSube = sube; }
     ///@brief Print parameters of tracks
-    void print();
+    void print() const;
 
     // Getter
 
     ///@brief Get PDGID
-    Int_t TrackPDGID() const { return fPDGID; }
+    int TrackPDGID() const { return fPDGID; }
     ///@brief Get Sube
-    Char_t TrackSube() const { return fSube; }
+    char TrackSube() const { return fSube; }
 
    private:
     ///@brief Particle ID
-    Int_t fPDGID;
+    int fPDGID{0};
     ///@brief Subevent Identification
-    Char_t fSube;
-
-    ClassDef(GenTrack, 1)
+    char fSube{0};
 };
 
 #endif  // #define GenTrack_h

@@ -22,82 +22,85 @@
 // C++ Headers
 #include <limits>
 
+/// @brief Track selection applied by the reader to reconstructed and generated tracks
 class TrackCut
 {
    public:
     ///@brief Constructor
-    TrackCut();
+    TrackCut() = default;
     ///@brief Destructor
-    virtual ~TrackCut();
+    virtual ~TrackCut() = default;
 
     //
     // Setters
     //
 
-    ///@brief Track mopmentum cuts
-    void setPt(const Double_t &low, const Double_t &hi)
+    ///@brief Track pT range (low, hi] (generated tracks: [low, hi])
+    void setPt(double low, double hi)
     {
         fTrackPt[0] = low;
         fTrackPt[1] = hi;
     }
-    ///@brief Track eta cut
-    void setEta(const Double_t &low, const Double_t &hi)
+    ///@brief Track eta range [low, hi]
+    void setEta(double low, double hi)
     {
         fTrackEta[0] = low;
         fTrackEta[1] = hi;
     }
-    ///@brief Associated vertex xy cut
-    void setDXY(const Double_t &dxy) { fTrackDXY = dxy; }
-    ///@brief Associated vertex z cut
-    void setDZ(const Double_t &dz) { fTrackDZ = dz; }
-    ///@brief Track Pt Error cut
-    void setPtErr(const Double_t &pterr) { fPtError = pterr; }
+    ///@brief Maximum |dxy / dxy error| to the vertex
+    void setDXY(double dxy) { fTrackDXY = dxy; }
+    ///@brief Maximum |dz / dz error| to the vertex
+    void setDZ(double dz) { fTrackDZ = dz; }
+    ///@brief Maximum relative pT error
+    void setPtErr(double pterr) { fPtError = pterr; }
     ///@brief Use Charged tracks
-    void setCharge() { fCharge = kTRUE; }
+    void setCharge() { fCharge = true; }
     ///@brief Use High Purity tracks
-    void setHighPurity() { fHighPurity = kTRUE; }
-    ///@brief Use Calo Matching
-    void setCaloMatching() { fCaloMatching = kTRUE; }
-    ///@brief Use Chi2 cut
-    void setChi2() { fChi2 = kTRUE; }
-    ///@brief Use Nhits cut
-    void setNHits() { fNHits = kTRUE; }
-    ///@brief Use MVA and Algo
-    void setMVAAlgo() { fMVAAlgo = kTRUE; }
+    void setHighPurity() { fHighPurity = true; }
+    ///@brief Use Calo Matching (needs ForestConfig::readTrackQuality)
+    void setCaloMatching() { fCaloMatching = true; }
+    ///@brief Use Chi2 cut (needs ForestConfig::readTrackQuality)
+    void setChi2() { fChi2 = true; }
+    ///@brief Use Nhits cut (needs ForestConfig::readTrackQuality)
+    void setNHits() { fNHits = true; }
+    ///@brief Use MVA and Algo (needs ForestConfig::readTrackQuality)
+    void setMVAAlgo() { fMVAAlgo = true; }
     ///@brief Set Verbose mode
-    void setVerbose() { fVerbose = kTRUE; }
-    ///@brief Report all the cuts and pass/fail statistics
+    void setVerbose() { fVerbose = true; }
+    ///@brief A cut on chi2, hits, calorimeter matching or MVA is set: the reader must read the track-quality branches
+    bool needsTrackQuality() const { return fChi2 || fNHits || fCaloMatching || fMVAAlgo; }
+    ///@brief Report all the cuts
     void report();
     ///@brief Check if reco track passes the cut
-    virtual Bool_t RecoPass(const Track *track);
+    virtual bool pass(const Track& track);
     ///@brief Check if gen track passes the cut
-    virtual Bool_t GenPass(const GenTrack *track);
+    virtual bool pass(const GenTrack& track);
 
    private:
     ///@brief Track Pt
-    Double_t fTrackPt[2];
+    double fTrackPt[2]{0., 1e8};
     ///@brief Track Eta
-    Double_t fTrackEta[2];
+    double fTrackEta[2]{-2.4, 2.4};
     ///@brief Associated vertex xy cut
-    Double_t fTrackDXY;
+    double fTrackDXY{3.0};
     ///@brief Associated vertex z cut
-    Double_t fTrackDZ;
+    double fTrackDZ{3.};
     ///@brief High Purity Tracks
-    Bool_t fHighPurity;
+    bool fHighPurity{false};
     ///@brief Track Pt Error
-    Double_t fPtError;
+    double fPtError{0.1};
     ///@brief Only Changed Track
-    Bool_t fCharge;
+    bool fCharge{false};
     ///@brief Calorimeter cuts
-    Bool_t fCaloMatching;
+    bool fCaloMatching{false};
     ///@brief Chisqure cut
-    Bool_t fChi2;
+    bool fChi2{false};
     ///@brief NHits cut
-    Bool_t fNHits;
+    bool fNHits{false};
     ///@brief Verbose Mode
-    Bool_t fVerbose;
+    bool fVerbose{false};
     ///@brief Use Track MVA and Algo
-    Bool_t fMVAAlgo;
+    bool fMVAAlgo{false};
 
     ClassDef(TrackCut, 0)
 };

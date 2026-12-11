@@ -54,3 +54,6 @@ ahingraj.cc
 
 paths/*
 macros/*.root
+
+# Grid proxy for batch jobs (contains a private key)
+processing/voms_proxy.txt

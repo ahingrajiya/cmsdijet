@@ -13,26 +13,19 @@
 #include "../interface/Manager.h"
 
 #include "../interface/Event.h"
+#include "../interface/Log.h"
 
 ClassImp(Manager)
 
     //________________
-    Manager::Manager() : fAnalysisCollection{nullptr}, fEventReader{nullptr}, fEventsInChain{0}
+    Manager::Manager() : fEventsInChain{0}
 {
-    fAnalysisCollection = new AnalysisCollection;
+    /* empty */
 }
 
 //________________
-Manager::~Manager()
-{
-    AnalysisIterator iter;
-    for (iter = fAnalysisCollection->begin(); iter != fAnalysisCollection->end(); iter++)
-    {
-        delete *iter;
-        *iter = nullptr;
-    }
-    if (fEventReader) delete fEventReader;
-}
+// Deletes the analyses, then the reader (members in reverse order of declaration)
+Manager::~Manager() = default;
 
 //________________
 void Manager::init()
@@ -45,10 +38,9 @@ void Manager::init()
 
     fEventsInChain = fEventReader->nEventsTotal();
 
-    AnalysisIterator anaIter;
-    for (anaIter = fAnalysisCollection->begin(); anaIter != fAnalysisCollection->end(); anaIter++)
+    for (const auto& analysis : fAnalysisCollection)
     {
-        (*anaIter)->init();
+        analysis->init();
     }
 }
 
@@ -60,10 +52,9 @@ void Manager::finish()
         fEventReader->finish();
     }
 
-    AnalysisIterator anaIter;
-    for (anaIter = fAnalysisCollection->begin(); anaIter != fAnalysisCollection->end(); anaIter++)
+    for (const auto& analysis : fAnalysisCollection)
     {
-        (*anaIter)->finish();
+        analysis->finish();
     }
 }
 
@@ -71,34 +62,29 @@ void Manager::finish()
 void Manager::performAnalysis()
 {
     // Loop over all events available
-    for (Long64_t iEvent = 0; iEvent < fEventsInChain; iEvent++)
+    for (long long iEvent = 0; iEvent < fEventsInChain; iEvent++)
     {
         // std::cout << "=================================" << std::endl;
-        Event* currentEvent = fEventReader->returnEvent();
+        // Deleted at the end of the iteration
+        const std::unique_ptr<Event> currentEvent = fEventReader->returnEvent();
 
         if (!currentEvent)
         {
             if (fEventReader->status() != 0)
             {
-                std::cout << "Reader returned status: " << fEventReader->status() << ". Terminating\n";
+                Log::error("Manager::performAnalysis", "the reader returned status ", fEventReader->status(), ": stopping the event loop");
+                break;
             }
         }  // if ( !currentEvent)
         else
         {
             // Perform data processing by all analyses
-            AnalysisIterator anaIter;
-            for (anaIter = fAnalysisCollection->begin(); anaIter != fAnalysisCollection->end(); anaIter++)
+            for (const auto& analysis : fAnalysisCollection)
             {
-                (*anaIter)->processEvent(currentEvent);
+                analysis->processEvent(currentEvent.get());
             }
         }
-
-        if (currentEvent)
-        {
-            delete currentEvent;
-            currentEvent = nullptr;
-        }
-    }  // for (Long64_t iEvent=0; iEvent<fEventsInChain; iEvent++)
+    }  // for (long long iEvent=0; iEvent<fEventsInChain; iEvent++)
 }
 
 //________________

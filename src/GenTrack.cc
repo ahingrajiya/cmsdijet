@@ -15,14 +15,9 @@
 #include <iostream>
 
 #include "TString.h"
-ClassImp(GenTrack)
 
-    //___________________
-    GenTrack::GenTrack() : BaseTrack{}, fPDGID{0}, fSube{0}
-{
-}
-
-void GenTrack::print()
+//___________________
+void GenTrack::print() const
 {
     std::cout << "-- Generated Tracks Info --\n"
               << Form("TrkPt: %5.2f TrkEta: %3.2f TrkPhi: %3.2f PDGID: %i Sube: %c", this->TrkPt(), this->TrkEta(), this->TrkPhi(), this->TrackPDGID(),

@@ -18,19 +18,20 @@
 #include "../interface/JetCut.h"
 #include "../interface/Manager.h"
 #include "../interface/TrackCut.h"
+
+// C++ headers
+#include <memory>
+#include <utility>
 int main(int argc, char* argv[])
 {
-    Bool_t isMC{kTRUE};
+    bool isMC{true};
     TString inFileName;
     TString oFileName;
     std::vector<std::string> JECFiles;
     TString path2JEC = "..";
-    Int_t collEnergyGeV{5020};
+    int collEnergyGeV{5020};
     TString collSystem{"PbPb"};
-    Int_t collYear{2018};
-    Bool_t useCentWeight{kFALSE};
     TString jetBranchName{"akCs4PFJetAnalyzer"};
-    Double_t ptHatCut[2]{15., 30.};
     std::vector<double> multiplicityBins = {-10., 0., 10., 20., 60., 100., 160., 180., 200.};
     std::vector<double> hiHFBins = {0., 10., 20., 30., 40., 50., 70., 90., 120., 150., 1000.};
     std::vector<double> ptBins = {50.0, 55., 60., 65., 70., 80., 90., 200.};
@@ -64,24 +65,24 @@ int main(int argc, char* argv[])
     }
 
     // Initialize analysis manager
-    Manager* manager = new Manager{};
+    auto manager = std::make_unique<Manager>();
 
     // Initialize event cuts
-    EventCut* eventCut = new EventCut{};
+    auto eventCut = std::make_unique<EventCut>();
     eventCut->setVz(-15., 15.);
-    eventCut->setMultiplicty(0, 10000);
+    eventCut->setMultiplicity(0, 10000);
     if (isMC)
     {
         eventCut->setPtHat(30., 1000.);
     }
     eventCut->setHiBin(0, 200);
     // eventCut->setVerbose();
-    JetCut* jetCut = new JetCut{};
+    auto jetCut = std::make_unique<JetCut>();
     jetCut->setPt(0., 1000.);
     jetCut->setEta(-5., 5.);
 
     // Initialize track cuts
-    TrackCut* trackCut = new TrackCut{};
+    auto trackCut = std::make_unique<TrackCut>();
     trackCut->setPt(0.5, 1000.);
     trackCut->setEta(-2.4, 2.4);
     trackCut->setPtErr(0.1);
@@ -95,43 +96,41 @@ int main(int argc, char* argv[])
     trackCut->setMVAAlgo();
     // trackCut->setVerbose();
 
-    ForestReader* reader = new ForestReader{inFileName};
-    reader->setForestFileType(ForestReader::ForestFileType::AOD);
+    ForestConfig config;
+    config.inputFile = inFileName.Data();
+    config.fileType = ForestConfig::FileType::AOD;
+    config.system = ForestConfig::System::PbPb;
+    config.energyGeV = collEnergyGeV;
+    config.isMC = isMC;
     if (isMC)
     {
-        reader->setIsMc(isMC);
-        reader->useGenTrackBranch();
-        reader->setShiftInHiBin(-10);
-        // reader->setStoreLocation(kTRUE);
+        config.useGenParticles = true;
+        config.hiBinShift = -10;
     }
-    reader->useSkimmingBranch();
-    // reader->useTrackBranch();
-    reader->useJets();
-    // reader->useHltBranch();
-    // reader->setTriggers(triggers);
-    reader->setFilters(filters);
-    reader->setJetCollectionBranchName(jetBranchName.Data());
-    reader->setCollidingEnergy(collEnergyGeV);
-    reader->setCollidingSystem(ForestReader::CollidingSystemType::PbPb);
-    reader->setYearOfDataTaking(collYear);
-    reader->addJECFile(JECFiles);
-    reader->setUseJetID();
-    reader->setJetIDType(1);
-    reader->eventsToProcess(-1);
-    reader->setEventCut(eventCut);
-    reader->setJetCut(jetCut);
-    reader->setTrackCut(trackCut);
-    manager->setEventReader(reader);
+    config.filters = filters;
+    config.useJets = true;
+    config.jetCollection = jetBranchName.Data();
+    config.jecFiles = JECFiles;
+    config.useJetID = true;
+    config.jetIDType = 1;
 
-    HistoManagerDiJet* hm = new HistoManagerDiJet{};
+    auto ownedReader = std::make_unique<ForestReader>(config);
+    ForestReader* reader = ownedReader.get();  // the manager owns the reader; the analysis and histograms use it
+    reader->setEventCut(std::move(eventCut));
+    reader->setJetCut(std::move(jetCut));
+    reader->setTrackCut(std::move(trackCut));
+    manager->setEventReader(std::move(ownedReader));
+
+    auto hm = std::make_unique<HistoManagerDiJet>();
     hm->setIsMC(isMC);
     hm->setMultiplicityBins(multiplicityBins);
     hm->setForestReader(reader);
     hm->setConfig(writeConfig);
 
-    DiJetAnalysis* analysis = new DiJetAnalysis{};
+    auto ownedAnalysis = std::make_unique<DiJetAnalysis>();
+    DiJetAnalysis* analysis = ownedAnalysis.get();  // the manager owns the analysis
     analysis->setReader(reader);
-    analysis->addHistoManager(hm);
+    analysis->addHistoManager(hm.get());
     analysis->setIsMC(isMC);
     analysis->setLeadJetEtaRange(-1.6, 1.6);
     analysis->setSubLeadJetEtaRange(-1.6, 1.6);
@@ -147,14 +146,14 @@ int main(int argc, char* argv[])
     analysis->setInclusiveCorrectedJetPtMin(50.);
     analysis->setInclusiveJetEtaRange(-1.6, 1.6);
 
-    manager->addAnalysis(analysis);
+    manager->addAnalysis(std::move(ownedAnalysis));
     manager->init();
     hm->init();
     analysis->setNEventsInSample(reader->nEventsTotal());
     manager->performAnalysis();
     manager->finish();
 
-    TFile* oFile = new TFile(oFileName, "RECREATE");
+    auto oFile = std::make_unique<TFile>(oFileName, "RECREATE");
     hm->projectHistograms();
     hm->writeOutput();
     oFile->Close();

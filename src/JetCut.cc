@@ -21,19 +21,7 @@
 // C++ headers
 #include <iostream>
 
-ClassImp(JetCut)
-
-    //________________
-    JetCut::JetCut() : fPt{0., 1e6}, fEta{-1e6, 1e6}, fJetsPassed{0}, fJetsFailed{0}, fVerbose{kFALSE}
-{
-    /* Empty */
-}
-
-//________________
-JetCut::~JetCut()
-{
-    /* Empty */
-}
+ClassImp(JetCut);
 
 //________________
 void JetCut::report()
@@ -45,26 +33,26 @@ void JetCut::report()
 }
 
 //________________
-Bool_t JetCut::pass(const RecoJet* jet)
+bool JetCut::pass(const RecoJet& jet)
 {
     if (fVerbose)
     {
         std::cout << "\n----- Reco jet cut -----\n";
     }
 
-    Bool_t goodPt = (fPt[0] <= jet->pt() && jet->pt() <= fPt[1]);
+    bool goodPt = (fPt[0] <= jet.pt() && jet.pt() <= fPt[1]);
     if (fVerbose)
     {
-        std::cout << Form("pT raw : %5.2f <= %5.2f <= %5.2f \t %s \n", fPt[0], jet->pt(), fPt[1], (goodPt) ? "true" : "false");
+        std::cout << Form("pT raw : %5.2f <= %5.2f <= %5.2f \t %s \n", fPt[0], jet.pt(), fPt[1], (goodPt) ? "true" : "false");
     }
 
-    Bool_t goodEta = (fEta[0] <= jet->eta() && jet->eta() <= fEta[1]);
+    bool goodEta = (fEta[0] <= jet.eta() && jet.eta() <= fEta[1]);
     if (fVerbose)
     {
-        std::cout << Form("eta : %5.2f <= %5.2f <= %5.2f \t %s \n", fEta[0], jet->eta(), fEta[1], (goodEta) ? "true" : "false");
+        std::cout << Form("eta : %5.2f <= %5.2f <= %5.2f \t %s \n", fEta[0], jet.eta(), fEta[1], (goodEta) ? "true" : "false");
     }
 
-    Bool_t isGood = goodPt && goodEta;
+    bool isGood = goodPt && goodEta;
 
     if (fVerbose)
     {
@@ -75,26 +63,26 @@ Bool_t JetCut::pass(const RecoJet* jet)
 }
 
 //________________
-Bool_t JetCut::pass(const GenJet* jet)
+bool JetCut::pass(const GenJet& jet)
 {
     if (fVerbose)
     {
         std::cout << "\n----- Gen jet cut -----\n";
     }
 
-    Bool_t goodPt = (fPt[0] <= jet->pt() && jet->pt() <= fPt[1]);
+    bool goodPt = (fPt[0] <= jet.pt() && jet.pt() <= fPt[1]);
     if (fVerbose)
     {
-        std::cout << Form("pT raw : %5.2f <= %5.2f <= %5.2f \t %s \n", fPt[0], jet->pt(), fPt[1], (goodPt) ? "true" : "false");
+        std::cout << Form("pT raw : %5.2f <= %5.2f <= %5.2f \t %s \n", fPt[0], jet.pt(), fPt[1], (goodPt) ? "true" : "false");
     }
 
-    Bool_t goodEta = (fEta[0] <= jet->eta() && jet->eta() <= fEta[1]);
+    bool goodEta = (fEta[0] <= jet.eta() && jet.eta() <= fEta[1]);
     if (fVerbose)
     {
-        std::cout << Form("eta : %5.2f <= %5.2f <= %5.2f \t %s \n", fEta[0], jet->eta(), fEta[1], (goodEta) ? "true" : "false");
+        std::cout << Form("eta : %5.2f <= %5.2f <= %5.2f \t %s \n", fEta[0], jet.eta(), fEta[1], (goodEta) ? "true" : "false");
     }
 
-    Bool_t isGood = goodPt && goodEta;
+    bool isGood = goodPt && goodEta;
 
     if (fVerbose)
     {

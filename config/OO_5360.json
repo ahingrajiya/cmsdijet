@@ -1,0 +1,143 @@
+{
+  "note": "OO 5.36 TeV dijets, as src/OODijetAna.cxx sets them (draft, 11 Dec)",
+  "system": "OO",
+  "energyGeV": 5360,
+  "auxDir": "../aux_files",
+  "forest": {"fileType": "MiniAOD", "jetCollection": "akCs4PFJetAnalyzer", "trackTree": "PbPbTracks", "filters": []},
+  "jetCorrections": {"jecFiles": ["Prompt25HIOO_V1_MC_L2Relative_AK4PF.txt"], "jetID": "PF"},
+  "eventCuts": {"vz": [-15, 15]},
+  "jetCuts": {"eta": [-5, 5], "pt": [0, 5360]},
+  "trackCuts": {
+    "pt": [0.4, 1000],
+    "eta": [-2.4, 2.4],
+    "ptErrOverPtMax": 0.1,
+    "dxySigMax": 3,
+    "dzSigMax": 3,
+    "highPurity": true,
+    "charged": true
+  },
+  "dijet": {
+    "leadPtMin": 50,
+    "subLeadPtMin": 20,
+    "leadEta": [-2.1, 2.1],
+    "subLeadEta": [-2.1, 2.1],
+    "deltaPhiMinOverPi": 0.875,
+    "useAveragePt": false
+  },
+  "inclusiveJets": {"correctedPtMin": 20, "eta": [-2.1, 2.1]},
+  "multiplicity": {
+    "type": "hiBin",
+    "range": [0, 10000],
+    "trackPtMin": 0.4,
+    "trackEta": [-2.4, 2.4],
+    "inJet": false,
+    "trackingClosure": false
+  },
+  "trackingEfficiency": {
+    "fakeRateTable": "OO_5360/trk_eff_table/Eff_OO_2025_Hijing_MB_Centrality_fromHihfpf_NoPU_3D_Nominal_Official.root",
+    "efficiencyTable": "OO_5360/trk_eff_table/Eff_OO_2025_PythiaHijing_QCD_pThat15_Centrality_fromHihfpf_NoPU_3D_Nominal_Official.root"
+  },
+  "weights": {
+    "centrality": {
+      "note": "MC: one value per hiBin from 0, 1 outside",
+      "use": false,
+      "start": 0,
+      "binWidth": 1,
+      "values": [
+        1.1259, 1.9516, 2.2966, 2.4798, 2.6913, 2.7582, 2.8379, 2.8467, 2.9385, 2.9612, 2.9627, 2.9783, 2.9392,
+        2.9601, 2.9088, 2.907, 2.8815, 2.8219, 2.8782, 2.8392, 2.7644, 2.7363, 2.7711, 2.6841, 2.5716, 2.591, 2.6426,
+        2.5465, 2.5256, 2.4446, 2.4382, 2.3656, 2.3406, 2.2702, 2.258, 2.2184, 2.2108, 2.1505, 2.1316, 2.0447,
+        2.0317, 1.9418, 1.9255, 1.9218, 1.8668, 1.8218, 1.826, 1.7594, 1.7162, 1.6852, 1.6474, 1.6192, 1.5754,
+        1.5188, 1.5109, 1.5062, 1.419, 1.4075, 1.3807, 1.3163, 1.3393, 1.2873, 1.2786, 1.2375, 1.2095, 1.2008,
+        1.1607, 1.1189, 1.089, 1.0857, 1.0281, 1.0105, 0.97362, 0.93739, 0.91228, 0.88864, 0.85242, 0.85869, 0.84967,
+        0.80895, 0.81205, 0.76335, 0.76084, 0.72343, 0.7158, 0.69886, 0.66663, 0.66087, 0.63078, 0.61449, 0.59031,
+        0.57581, 0.55238, 0.52732, 0.519, 0.49511, 0.47589, 0.46131, 0.45279, 0.43296, 0.41677, 0.40598, 0.39327,
+        0.38156, 0.3657, 0.36004, 0.3473, 0.33529, 0.32441, 0.30915, 0.29037, 0.29216, 0.27688, 0.26949, 0.27191,
+        0.24677, 0.24811, 0.24527, 0.24031, 0.22904, 0.22824, 0.21995, 0.22085, 0.21126, 0.21264, 0.19916, 0.19452,
+        0.18974, 0.19411, 0.19174, 0.18446, 0.17643, 0.17547, 0.17445, 0.17016, 0.17238, 0.16829, 0.17117, 0.15409,
+        0.16746, 0.15236, 0.1567, 0.15753, 0.1533, 0.15618, 0.14905, 0.14515, 0.14185, 0.14203, 0.15151, 0.13167,
+        0.13636, 0.14235, 0.14036, 0.13737, 0.13522, 0.13536, 0.1355, 0.13568, 0.13007, 0.13175, 0.12709, 0.13146,
+        0.13209, 0.12116, 0.12487, 0.12911, 0.12552, 0.11813, 0.12058, 0.11284, 0.11426, 0.10404, 0.10964, 0.11747,
+        0.11789, 0.11061, 0.10009, 0.10723, 0.10968, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505,
+        0.11505, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505, 0.11505,
+        0.11505
+      ]
+    },
+    "ptHatReweight": {
+      "note": "MC: multiplies the forest pT-hat weight so PYTHIA+HIJING matches PYTHIA; derived by ptHatReweight.cpp; 1 outside",
+      "use": false,
+      "start": 0,
+      "binWidth": 10,
+      "values": [1, 1.0274, 1.2616, 1.1426, 1.0566, 1.021, 1.0061, 1.0013]
+    },
+    "hiHF": {
+      "note": "data",
+      "use": false,
+      "pieces": [
+        {"from": 20, "to": 150, "includeTo": true, "coefficients": [9.03662, -0.176712, 0.00118221, -2.68303e-06]}
+      ]
+    },
+    "dijet": {
+      "use": false,
+      "type": "Gen",
+      "table": "pp_5360/Dijet_Weight/DiJetWeight.root",
+      "xjMultiplier": {
+        "note": "pp and OO, type Gen: the weight is 1 - height / (1 + exp(-slope (xj - center))), and it replaces the table weight",
+        "height": 0.1,
+        "slope": 20,
+        "center": 1.0
+      }
+    }
+  },
+  "unfolding": {
+    "use": true,
+    "validationWeight": {
+      "note": "unfolding closure: hValidationTruth_W is filled with weight 1 + sum of these gaussians in gen xj",
+      "gaussians": [
+        {"amplitude": 1.0, "mean": 0.55, "sigma": 0.1},
+        {"amplitude": -0.5, "mean": 0.95, "sigma": 0.07}
+      ]
+    }
+  },
+  "binning": {
+    "ptBins": [0, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 200],
+    "xjBins": [
+      0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25, 0.275, 0.3, 0.325, 0.35, 0.375, 0.4, 0.425,
+      0.45, 0.475, 0.5, 0.525, 0.55, 0.575, 0.6, 0.625, 0.65, 0.675, 0.7, 0.725, 0.75, 0.775, 0.8, 0.825, 0.85,
+      0.875, 0.9, 0.925, 0.95, 0.975, 1
+    ],
+    "multiplicityBins": [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200],
+    "hiHFBins": [0, 10, 20, 30, 40, 50, 70, 90, 120, 150, 180, 210, 250, 300, 350, 400, 450, 500, 550, 1000]
+  },
+  "histograms": {
+    "save": {
+      "inclusive": true,
+      "recoDijet": false,
+      "genDijet": false,
+      "unfolding": false,
+      "qa": false,
+      "event": false,
+      "tracking": false,
+      "quenching": false
+    }
+  },
+  "samples": {
+    "data": {
+      "isMC": false,
+      "forest": {"triggers": ["HLT_MinimumBiasHF_OR_BptxAND_v1"]}
+    },
+    "mc": {
+      "isMC": true,
+      "forest": {
+        "triggers": [],
+        "useGenParticles": true,
+        "matchedJetsOnly": true,
+        "xrootdPrefix": "root://xrootd-vanderbilt.sites.opensciencegrid.org/"
+      }
+    },
+    "mc_unembedded": {
+      "isMC": true,
+      "forest": {"triggers": []}
+    }
+  }
+}

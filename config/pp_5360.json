@@ -1,0 +1,117 @@
+{
+  "note": "pp 5.36 TeV (2024 ppRef) dijets, as src/ppDijetAna.cxx sets them (draft, 11 Dec). One-vertex events: eventCuts.nVertices=[1,1]",
+  "system": "pp",
+  "energyGeV": 5360,
+  "auxDir": "../aux_files",
+  "forest": {
+    "fileType": "MiniAOD",
+    "xrootdPrefix": "root://xrootd-vanderbilt.sites.opensciencegrid.org/",
+    "jetCollection": "ak4PFJetAnalyzer",
+    "trackTree": "ppTracks",
+    "triggers": [],
+    "filters": []
+  },
+  "jetCorrections": {
+    "note": "L1FastJet needs rho: read in data; the PYTHIA forest has none, so MC uses 1.5 (mean rho of the data)",
+    "jetID": "PF"
+  },
+  "eventCuts": {"vz": [-15, 15], "multiplicity": [0, 10000]},
+  "jetCuts": {"eta": [-5, 5], "pt": [0, 5360]},
+  "trackCuts": {
+    "pt": [0.5, 1000],
+    "eta": [-2.4, 2.4],
+    "ptErrOverPtMax": 0.1,
+    "dxySigMax": 3,
+    "dzSigMax": 3,
+    "highPurity": true,
+    "charged": false
+  },
+  "dijet": {
+    "leadPtMin": 50,
+    "subLeadPtMin": 20,
+    "leadEta": [-2.1, 2.1],
+    "subLeadEta": [-2.1, 2.1],
+    "deltaPhiMinOverPi": 0.875,
+    "useAveragePt": false
+  },
+  "inclusiveJets": {"correctedPtMin": 20, "eta": [-2.1, 2.1]},
+  "multiplicity": {
+    "type": "reco",
+    "range": [0, 10000],
+    "trackPtMin": 0.5,
+    "trackEta": [-2.4, 2.4],
+    "inJet": true,
+    "trackingClosure": false
+  },
+  "weights": {
+    "jetPt": {
+      "note": "MC, leading reco jet pT; pol2 written with 2 coefficients in the code (x^2 term 0)",
+      "use": false,
+      "pieces": [
+        {"from": 50, "to": 500, "includeTo": true, "coefficients": [0.954788, 0.000657695]}
+      ]
+    },
+    "dijet": {
+      "use": false,
+      "type": "Gen",
+      "table": "pp_5360/Dijet_Weight/DiJetWeight.root",
+      "xjMultiplier": {
+        "note": "pp and OO, type Gen: the weight is 1 - height / (1 + exp(-slope (xj - center))), and it replaces the table weight",
+        "height": 0.1,
+        "slope": 20,
+        "center": 1.0
+      }
+    }
+  },
+  "unfolding": {
+    "use": true,
+    "validationWeight": {
+      "note": "unfolding closure: hValidationTruth_W is filled with weight 1 + sum of these gaussians in gen xj",
+      "gaussians": [
+        {"amplitude": 1.0, "mean": 0.55, "sigma": 0.1},
+        {"amplitude": -0.5, "mean": 0.95, "sigma": 0.07}
+      ]
+    }
+  },
+  "binning": {
+    "ptBins": [0, 20, 30, 40, 50, 60, 70, 80, 90, 100, 120, 140, 160, 200],
+    "xjBins": [
+      0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25, 0.275, 0.3, 0.325, 0.35, 0.375, 0.4, 0.425,
+      0.45, 0.475, 0.5, 0.525, 0.55, 0.575, 0.6, 0.625, 0.65, 0.675, 0.7, 0.725, 0.75, 0.775, 0.8, 0.825, 0.85,
+      0.875, 0.9, 0.925, 0.95, 0.975, 1
+    ],
+    "multiplicityBins": [0, 10, 60, 120, 185, 250, 400],
+    "hiHFBins": [0, 10, 20, 30, 40, 50, 70, 90, 120, 150, 1000]
+  },
+  "histograms": {
+    "save": {
+      "inclusive": true,
+      "recoDijet": true,
+      "genDijet": true,
+      "unfolding": true,
+      "qa": false,
+      "event": true,
+      "tracking": false,
+      "quenching": true
+    }
+  },
+  "samples": {
+    "data": {
+      "isMC": false,
+      "jetCorrections": {
+        "rho": {"fromTree": true, "default": 1.5},
+        "jecFiles": [
+          "Prompt24HIpp_V1_MC_L1FastJet_AK4PF.txt", "Prompt24HIpp_V1_MC_L2Relative_AK4PF.txt",
+          "Prompt24HIpp_V1_DATA_L2Residual_AK4PF.txt"
+        ]
+      }
+    },
+    "mc": {
+      "isMC": true,
+      "jetCorrections": {
+        "rho": {"fromTree": false, "default": 1.5},
+        "jecFiles": ["Prompt24HIpp_V1_MC_L1FastJet_AK4PF.txt", "Prompt24HIpp_V1_MC_L2Relative_AK4PF.txt"]
+      }
+    }
+  }
+}

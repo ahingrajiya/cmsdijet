@@ -30,6 +30,13 @@
 #include "TProfile.h"
 #include "TString.h"
 
+// C++ headers
+#include <array>
+#include <cstddef>
+#include <initializer_list>
+#include <utility>
+#include <vector>
+
 // Define the logical groups of your histograms
 struct HistoConfig
 {
@@ -84,7 +91,7 @@ class HistoManagerDiJet : public BaseHistoManager
 
     ///@brief Set Collision System
     void setForestReader(ForestReader* reader) { fReader = reader; }
-    /// @brief Set writing config
+    /// @brief Set writing config. Call it, setIsMC and setForestReader before init(): init decides what writeOutput saves
     /// @param config condifguration
     void setConfig(const HistoConfig& config) { fConfig = config; }
 
@@ -278,83 +285,55 @@ class HistoManagerDiJet : public BaseHistoManager
     std::vector<double> fPtBins{};
     std::vector<double> fXjBins{};
 
-    // Projection Histograms
-    TH1D* hInclusiveRecoJetPt{nullptr};
-    TH1D* hInclusiveRecoJetPt_W{nullptr};
-    TH1D* hSelectedInclusiveRecoJetPt_MidRapidity_W{nullptr};
-    TH1D* hInclusiveRecoJetEtaCMFrame{nullptr};
-    TH1D* hInclusiveRecoJetEtaCMFrame_W{nullptr};
-    TH1D* hInclusiveRecoJetEtaLabFrame{nullptr};
-    TH1D* hInclusiveRecoJetEtaLabFrame_W{nullptr};
-    TH1D* hSelectedInclusiveRecoJetEtaMidRapidity_W{nullptr};
+    /// @brief Output folders, created by writeOutput in this order
+    enum class Dir
+    {
+        Events,
+        Jets,
+        Tracks,
+        Quenching,
+        Unfolding,
+        Projections
+    };
+    /// @brief A histogram (or projection), its folder and whether writeOutput saves it
+    struct Booked
+    {
+        TObject* object;
+        Dir dir;
+        bool save;
+    };
+    /// @brief Everything booked or projected, in that order; writeOutput writes from here
+    std::vector<Booked> fBooked{};  //!
 
-    TH1D* hInclusiveGenJetPt{nullptr};
-    TH1D* hInclusiveGenJetPt_W{nullptr};
-    TH1D* hSelectedInclusiveGenJetPt_MidRapidity_W{nullptr};
-    TH1D* hInclusiveGenJetEtaCMFrame{nullptr};
-    TH1D* hInclusiveGenJetEtaCMFrame_W{nullptr};
-    TH1D* hInclusiveGenJetEtaLabFrame{nullptr};
-    TH1D* hInclusiveGenJetEtaLabFrame_W{nullptr};
-    TH1D* hSelectedInclusiveGenJetEtaMidRapidity_W{nullptr};
-
-    TH1D* hInclusiveRefJetPt{nullptr};
-    TH1D* hInclusiveRefJetPt_W{nullptr};
-    TH1D* hSelectedInclusiveRefJetPt_MidRapidity_W{nullptr};
-
-    TH1D* hLeadingRecoJetPt{nullptr};
-    TH1D* hLeadingRecoJetPt_W{nullptr};
-    TH1D* hSubLeadingRecoJetPt{nullptr};
-    TH1D* hSubLeadingRecoJetPt_W{nullptr};
-    TH1D* hLeadingGenJetPt{nullptr};
-    TH1D* hLeadingGenJetPt_W{nullptr};
-    TH1D* hSubLeadingGenJetPt{nullptr};
-    TH1D* hSubLeadingGenJetPt_W{nullptr};
-    TH1D* hLeadingRefJetPt{nullptr};
-    TH1D* hLeadingRefJetPt_W{nullptr};
-    TH1D* hSubLeadingRefJetPt{nullptr};
-    TH1D* hSubLeadingRefJetPt_W{nullptr};
-
-    TH1D* hLeadingRecoJetPtWithDijet_W{nullptr};
-    TH1D* hLeadingGenJetPtWithDijet_W{nullptr};
-    TH1D* hLeadingRefJetPtWithDijet_W{nullptr};
-    TH1D* hSubLeadingRecoJetPtWithDijet_W{nullptr};
-    TH1D* hSubLeadingGenJetPtWithDijet_W{nullptr};
-    TH1D* hSubLeadingRefJetPtWithDijet_W{nullptr};
-
-    TH1D* hLeadingRecoJetPtWithDijet_DiJetW{nullptr};
-    TH1D* hLeadingGenJetPtWithDijet_DiJetW{nullptr};
-    TH1D* hLeadingRefJetPtWithDijet_DiJetW{nullptr};
-    TH1D* hSubLeadingRecoJetPtWithDijet_DiJetW{nullptr};
-    TH1D* hSubLeadingGenJetPtWithDijet_DiJetW{nullptr};
-    TH1D* hSubLeadingRefJetPtWithDijet_DiJetW{nullptr};
-
-    TH1D* hXj_C0_W{nullptr};
-    TH1D* hXj_C0_DiJetW{nullptr};
-    TH1D* hGenXj_C0_W{nullptr};
-    TH1D* hGenXj_C0_DiJetW{nullptr};
-
-    TH1D* hHiHFPlus{nullptr};
-    TH1D* hHiHFPlus_W{nullptr};
-    TH1D* hHiHFMinus{nullptr};
-    TH1D* hHiHFMinus_W{nullptr};
-    TH1D* hHiHFPlus_WithDijet_W{nullptr};
-    TH1D* hHiHFMinus_WithDijet_W{nullptr};
-
-    std::vector<TH1D*> hXj_Projection_W{};
-    std::vector<TH1D*> hXj_ProjectionHiHF_W{};
-    std::vector<TH1D*> hXj_Projection_HiHFW{};
-    std::vector<TH1D*> hXj_Projection_DiJetW{};
-    std::vector<TH1D*> hXj_ProjectionHiHF_HiHFW{};
-    std::vector<TH1D*> hGenXj_Projection_W{};
-    std::vector<TH1D*> hGenXj_Projection_DiJetW{};
-    std::vector<TH1D*> hRefXj_Projection_W{};
-    std::vector<TH1D*> hRefXj_Projection_DiJetW{};
-    std::vector<TH1D*> hMatchedRefXj_Projection_W{};
-    std::vector<TH1D*> hMatchedRefXj_Projection_DiJetW{};
+    /// @brief Register a histogram made elsewhere (a projection), without Sumw2
+    void keep(Dir dir, bool save, TObject* object) { fBooked.push_back({object, dir, save}); }
+    /// @brief Sumw2 a new histogram and register it: hFoo = book(Dir::Jets, saveIt, new TH1D(...)). It is taken out of
+    /// gDirectory (whichever file that is when booking), so closing that file cannot delete it; writeOutput writes it
+    template <class H>
+    H* book(Dir dir, bool save, H* h)
+    {
+        h->SetDirectory(nullptr);
+        h->Sumw2();
+        keep(dir, save, h);
+        return h;
+    }
+    /// @brief Make a THnSparseD, give the listed axes variable bins (edges of bins[axis] bins), Sumw2 and register it
+    THnSparseD* bookSparse(Dir dir, bool save, const char* name, const char* title, int dim, const int* bins, const double* min, const double* max,
+                           std::initializer_list<std::pair<int, const double*>> variableAxes);
+    /// @brief The same, with the dimension taken from the axis arrays (number of bins, lower and upper edge of each axis),
+    /// which must have the same length
+    template <std::size_t N>
+    THnSparseD* bookSparse(Dir dir, bool save, const char* name, const char* title, const std::array<int, N>& bins, const std::array<double, N>& min,
+                           const std::array<double, N>& max, std::initializer_list<std::pair<int, const double*>> variableAxes)
+    {
+        return bookSparse(dir, save, name, title, static_cast<int>(N), bins.data(), min.data(), max.data(), variableAxes);
+    }
+    /// @brief Clone a projection under a new name and title, and delete the original
+    TH1D* renamed(TH1D* projection, const char* name, const char* title);
 
     HistoConfig fConfig;
 
-    ClassDef(HistoManagerDiJet, 1)
+    ClassDef(HistoManagerDiJet, 2)
 };
 
 #endif

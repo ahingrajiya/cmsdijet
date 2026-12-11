@@ -13,40 +13,35 @@
 #define BaseTrack_h
 
 // ROOT Headers
-
-#include "TObject.h"
 #include "TVector3.h"
 
-class BaseTrack : public TObject
+/// @brief Kinematics shared by reconstructed and generated tracks. A plain value type: an Event holds its tracks by
+/// value (std::vector<Track>), so there is no TObject base and nothing virtual; do not delete through a BaseTrack pointer
+class BaseTrack
 {
    public:
-    ///@brief Constructor
-    BaseTrack();
-    ///@brief Destructor
-    virtual ~BaseTrack();
-
     ///
     /// Setters
     ///
     ///@brief  Set track transverse momentum
-    void setTrackPt(const Float_t &pt) { fTrkPt = {pt}; }
+    void setTrackPt(float pt) { fTrkPt = pt; }
     ///@brief Set track pseudorapidity
-    void setTrackEta(const Float_t &eta) { fTrkEta = {eta}; }
+    void setTrackEta(float eta) { fTrkEta = eta; }
     ///@brief Set track phi
-    void setTrackPhi(const Float_t &phi) { fTrkPhi = {phi}; }
+    void setTrackPhi(float phi) { fTrkPhi = phi; }
     ///@brief Set Track Charge
-    void setTrackChg(const Int_t &chg) { fTrkChg = {chg}; }
+    void setTrackChg(int chg) { fTrkChg = chg; }
     ///
     /// Getter
     ///
     ///@brief Transverse momentum
-    Float_t TrkPt() const { return fTrkPt; }
+    float TrkPt() const { return fTrkPt; }
     ///@brief Pseudorapidity
-    Float_t TrkEta() const { return fTrkEta; }
+    float TrkEta() const { return fTrkEta; }
     ///@brief Azimuthal Angle
-    Float_t TrkPhi() const { return fTrkPhi; }
+    float TrkPhi() const { return fTrkPhi; }
     ///@brief Track Charge
-    Int_t TrkChg() const { return fTrkChg; }
+    int TrkChg() const { return fTrkChg; }
     ///@brief Return three vectors of tracks
     TVector3 vec() const
     {
@@ -57,14 +52,12 @@ class BaseTrack : public TObject
 
    private:
     ///@brief  Track  Transverse Momentum
-    Float_t fTrkPt;
+    float fTrkPt{0};
     ///@brief Track Pseudorapidity
-    Float_t fTrkEta;
+    float fTrkEta{0};
     ///@brief Track azimuthal angle
-    Float_t fTrkPhi;
+    float fTrkPhi{0};
     ///@brief Track Charge
-    Int_t fTrkChg;
-
-    ClassDef(BaseTrack, 1)
+    int fTrkChg{0};
 };
 #endif

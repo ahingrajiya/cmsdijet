@@ -20,26 +20,30 @@
 #include "Track.h"
 
 // C++ headers
+#include <memory>
 #include <vector>
 
-// Analysis collection
-typedef std::vector<BaseAnalysis *> AnalysisCollection;
-typedef std::vector<BaseAnalysis *>::iterator AnalysisIterator;
+// Analysis collection (Manager owns the analyses)
+typedef std::vector<std::unique_ptr<BaseAnalysis>> AnalysisCollection;
+typedef AnalysisCollection::iterator AnalysisIterator;
+
+// The collections of an Event, which holds its jets and tracks by value. The iterators are read-only: the analyses
+// only read the event (BaseAnalysis::processEvent takes a const Event*)
 
 // Particle flow jet collection
-typedef std::vector<RecoJet *> RecoJetCollection;
-typedef std::vector<RecoJet *>::iterator RecoJetIterator;
+typedef std::vector<RecoJet> RecoJetCollection;
+typedef RecoJetCollection::const_iterator RecoJetIterator;
 
 // Generated jet collection
-typedef std::vector<GenJet *> GenJetCollection;
-typedef std::vector<GenJet *>::iterator GenJetIterator;
+typedef std::vector<GenJet> GenJetCollection;
+typedef GenJetCollection::const_iterator GenJetIterator;
 
 // Reconstructed track collection
-typedef std::vector<Track *> TrackCollection;
-typedef std::vector<Track *>::iterator TrackIterator;
+typedef std::vector<Track> TrackCollection;
+typedef TrackCollection::const_iterator TrackIterator;
 
 // Generated track collection
-typedef std::vector<GenTrack *> GenTrackCollection;
-typedef std::vector<GenTrack *>::iterator GenTrackIterator;
+typedef std::vector<GenTrack> GenTrackCollection;
+typedef GenTrackCollection::const_iterator GenTrackIterator;
 
-#endif  // #define Collections_h
+#endif  // #define Collections_h

@@ -19,16 +19,20 @@
 #include "../interface/Manager.h"
 #include "../interface/TrackCut.h"
 
+// C++ headers
+#include <memory>
+#include <utility>
+
 int main(int argc, char* argv[])
 {
-    Bool_t isMC{kTRUE};
+    bool isMC{true};
     TString inFileName;
     TString oFileName;
 
     std::vector<std::string> JECFiles;
-    Int_t collEnergyGeV{5020};
+    int collEnergyGeV{5020};
     TString collSystem{"pp"};
-    Int_t collYear{2018};
+    int collYear{2018};
     TString jetBranchName{"ak4PFJetAnalyzer"};
     std::vector<double> multiplicityBins = {0.0, 10.0, 60., 120., 185., 250., 400.};
     std::vector<double> hiHFBins = {0., 10., 20., 30., 40., 50., 70., 90., 120., 150., 1000.};
@@ -42,7 +46,7 @@ int main(int argc, char* argv[])
     std::string path2DijetWeight = "../aux_files/pp_5360/Dijet_Weight/DiJetWeight.root";
     HistoConfig writeConfig = {true, true, true, true, false, true, false, true};
 
-    if (argc <= 1)
+    if (argc < 5)
     {
         std::cerr << "Too few arguments passed. Terminating !" << std::endl;
         std::cerr << "Usage: " << "./ppDijetAna inputFileList outputFileName isMC collEnergyGeV [maxVertices]" << std::endl;
@@ -55,7 +59,7 @@ int main(int argc, char* argv[])
     collEnergyGeV = atoi(argv[4]);
     // Optional pileup rejection: keep only events with 1 to maxVertices reconstructed non-fake primary vertices
     // (1 = exactly one vertex). 0 or absent: no cut
-    const Int_t maxVertices = (argc > 5) ? atoi(argv[5]) : 0;
+    const int maxVertices = (argc > 5) ? atoi(argv[5]) : 0;
 
     if (collEnergyGeV == 5360)
     {
@@ -79,12 +83,12 @@ int main(int argc, char* argv[])
     }
 
     // Initialize package manager
-    Manager* manager = new Manager{};
+    auto manager = std::make_unique<Manager>();
 
     // Initialize event cuts
-    EventCut* eventCut = new EventCut{};
+    auto eventCut = std::make_unique<EventCut>();
     eventCut->setVz(-15., 15.);
-    eventCut->setMultiplicty(0, 10000);
+    eventCut->setMultiplicity(0, 10000);
     if (maxVertices > 0) eventCut->setNVertices(1, maxVertices);
     // if (isMC)
     // {
@@ -93,13 +97,13 @@ int main(int argc, char* argv[])
     // eventCut->setVerbose();
 
     // Initialize jet cuts
-    JetCut* jetCut = new JetCut{};
+    auto jetCut = std::make_unique<JetCut>();
     jetCut->setEta(-5.0, 5.0);
     jetCut->setPt(0., 5360.);
     // jetCut->setVerbose();
 
     // Initialize track cuts
-    TrackCut* trackCut = new TrackCut{};
+    auto trackCut = std::make_unique<TrackCut>();
     trackCut->setPt(0.5, 1000.);
     trackCut->setEta(-2.4, 2.4);
     trackCut->setPtErr(0.1);
@@ -107,51 +111,42 @@ int main(int argc, char* argv[])
     trackCut->setDZ(3.0);
     trackCut->setHighPurity();
 
-    ForestReader* reader = new ForestReader{inFileName};
-    reader->setForestFileType(ForestReader::ForestFileType::MiniAOD);
-    reader->setIsMc(isMC);
-    reader->useJets();
-    reader->setJetCollectionBranchName(jetBranchName.Data());
-    reader->setCollidingEnergy(collEnergyGeV);
-    reader->setCollidingSystem(ForestReader::CollidingSystemType::pp);
-    reader->setYearOfDataTaking(collYear);
-    reader->setUseJetID();
-    reader->setJetIDType(2);
-    reader->addJECFile(JECFiles);
+    ForestConfig config;
+    config.inputFile = inFileName.Data();
+    config.fileType = ForestConfig::FileType::MiniAOD;
+    config.system = ForestConfig::System::pp;
+    config.energyGeV = collEnergyGeV;
+    config.isMC = isMC;
+    config.useJets = true;
+    config.jetCollection = jetBranchName.Data();
+    config.useJetID = true;
+    config.jetIDType = 2;
+    config.jecFiles = JECFiles;
     if (collYear == 2024)
     {
         // L1FastJet needs rho. ppRef data forests store it in ggHiNtuplizer/EventTree; the PYTHIA forest does not,
         // so MC uses a fixed value. This L1 depends on rho only through (rho + 50), so the fixed value matters little.
-        if (!isMC) reader->setUseRhoTree();
-        reader->setDefaultRho(1.5);  // mean rho of the 2024 ppRef data forest
+        config.useRhoTree = !isMC;
+        config.defaultRho = 1.5;  // mean rho of the 2024 ppRef data forest
     }
-    if (collEnergyGeV == 8160)
-    {
-        reader->setStoreLocation(true);
-    }
+    if (collEnergyGeV == 8160 || collEnergyGeV == 5360) config.xrootdPrefix = ForestConfig::kVanderbiltXrootd;
     if (collEnergyGeV == 5360)
     {
-        reader->useTrackBranch("ppTracks");
-        // if (isMC)
-        // {
-        reader->setStoreLocation(true);
-        // }
+        config.useTracks = true;
+        config.trackTree = "ppTracks";
     }
-    if (maxVertices > 0) reader->useVertexCount();  // needs the track tree (5360 only)
+    config.countVertices = (maxVertices > 0);  // needs the track tree (5360 only)
+    if (isMC && collEnergyGeV == 5020) config.filters = filters;
 
-    if (isMC && collEnergyGeV == 5020)
-    {
-        reader->useSkimmingBranch();
-        reader->setFilters(filters);
-    }
-    reader->setTrackCut(trackCut);
-    reader->setJetCut(jetCut);
-    reader->setEventCut(eventCut);
-    reader->eventsToProcess(-1);
+    auto ownedReader = std::make_unique<ForestReader>(config);
+    ForestReader* reader = ownedReader.get();  // the manager owns the reader; the analysis and histograms use it
+    reader->setEventCut(std::move(eventCut));
+    reader->setJetCut(std::move(jetCut));
+    reader->setTrackCut(std::move(trackCut));
 
-    manager->setEventReader(reader);
+    manager->setEventReader(std::move(ownedReader));
 
-    HistoManagerDiJet* hm = new HistoManagerDiJet{};
+    auto hm = std::make_unique<HistoManagerDiJet>();
     hm->setIsMC(isMC);
     hm->setMultiplicityBins(multiplicityBins);
     hm->setHiHFEnergyBins(hiHFBins);
@@ -161,8 +156,9 @@ int main(int argc, char* argv[])
     hm->setConfig(writeConfig);
 
     // Initialize analysis
-    DiJetAnalysis* analysis = new DiJetAnalysis{};
-    analysis->addHistoManager(hm);
+    auto ownedAnalysis = std::make_unique<DiJetAnalysis>();
+    DiJetAnalysis* analysis = ownedAnalysis.get();  // the manager owns the analysis
+    analysis->addHistoManager(hm.get());
     analysis->setReader(reader);
     analysis->setIsMC(isMC);
     analysis->setLeadJetEtaRange(-2.1, 2.1);
@@ -188,7 +184,7 @@ int main(int argc, char* argv[])
     //     analysis->setDijetWeightTable(path2DijetWeight);
     // }
 
-    manager->addAnalysis(analysis);
+    manager->addAnalysis(std::move(ownedAnalysis));
     manager->init();
     hm->init();
 
@@ -196,7 +192,7 @@ int main(int argc, char* argv[])
     manager->performAnalysis();
     manager->finish();
 
-    TFile* outFile = new TFile{oFileName, "RECREATE"};
+    auto outFile = std::make_unique<TFile>(oFileName, "RECREATE");
     hm->projectHistograms();
     hm->writeOutput();
     outFile->Close();

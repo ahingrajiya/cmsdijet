@@ -22,6 +22,7 @@
 
 // C++ headers
 #include <iostream>
+#include <memory>
 
 //_________________
 class BaseReader
@@ -32,13 +33,13 @@ class BaseReader
     /// @brief Destructor
     virtual ~BaseReader() { /* empty */ }
 
-    /// @brief Read and return a pointer to the Event from the given event
-    /// @return Instance of Event class
-    virtual Event *returnEvent() = 0;
+    /// @brief Read the next event
+    /// @return The event, owned by the caller; nullptr if it was rejected or could not be read (see status())
+    virtual std::unique_ptr<Event> returnEvent() = 0;
 
     /// @brief Initialize event reader
     /// @return Base return function
-    virtual Int_t init()
+    virtual int init()
     {
         std::cout << "BaseReader::init() - Do nothing\n";
         return 0;
@@ -49,18 +50,18 @@ class BaseReader
 
     /// @brief Return reader status
     /// @return 0 - good, else - bad
-    Int_t status() const { return fReaderStatus; }
+    int status() const { return fReaderStatus; }
 
     /// @brief Report reader status including cuts
     virtual void report();
 
-    virtual Long64_t nEventsTotal() const { return 0; }
+    virtual long long nEventsTotal() const { return 0; }
 
    protected:
     /// @brief Reader status. 0 - good, 1 - error, 2 - EOF
-    Int_t fReaderStatus;
+    int fReaderStatus;
 
     ClassDef(BaseReader, 0)
 };
 
-#endif  // #define BaseReader_h
+#endif  // #define BaseReader_h

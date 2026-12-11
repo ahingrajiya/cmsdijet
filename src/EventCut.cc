@@ -12,22 +12,7 @@
 // Jet analysis headers
 #include "../interface/EventCut.h"
 
-ClassImp(EventCut)
-
-    //________________
-    EventCut::EventCut() :
-    fVz{-1e9, 1e9}, fShiftVx{0}, fShiftVy{0}, fVR{1e9}, fHiBin{-1000, 1000}, fPtHat{-1e9, 1e9}, fPtHatWeight{-1e9, 1e9}, fVerbose{kFALSE}, fEventsPassed{0},
-    fEventsFailed{0}, fMultiplicity{-5000, 5000}
-{
-    fLumi[0] = 0;
-    fLumi[1] = std::numeric_limits<unsigned int>::max();
-}
-
-//________________
-EventCut::~EventCut()
-{
-    /* Empty */
-}
+ClassImp(EventCut);
 
 //________________
 void EventCut::report()
@@ -36,89 +21,114 @@ void EventCut::report()
     report += TString::Format("VertexZ         :\t %f <= VertexZ <= %f\n", fVz[0], fVz[1]);
     report += TString::Format("HiBin           :\t %d <= HiBin <= %d\n", fHiBin[0], fHiBin[1]);
     report += TString::Format("Multiplicity    :\t %d <= Multiplicity <= %d\n", fMultiplicity[0], fMultiplicity[1]);
-    report += TString::Format("pThat           :\t %f < pThat <= %f\n", fPtHat[0], fPtHat[1]);
+    report += TString::Format("pThat           :\t %f < pThat <= %f (events without pThat pass)\n", fPtHat[0], fPtHat[1]);
+    report += TString::Format("pThat weight    :\t %f <= weight <= %f (events without pThat pass)\n", fPtHatWeight[0], fPtHatWeight[1]);
+    report += TString::Format("Centrality      :\t %f <= centrality <= %f\n", fCentVal[0], fCentVal[1]);
+    report += TString::Format("Lumi            :\t %u <= lumi <= %u\n", fLumi[0], fLumi[1]);
     if (fUseNVerticesCut) report += TString::Format("NVertices       :\t %d <= non-fake primary vertices <= %d\n", fNVertices[0], fNVertices[1]);
 
     std::cout << report.Data() << std::endl;
 }
 
 //________________
-Bool_t EventCut::pass(const Event* ev)
+bool EventCut::pass(const Event& event)
 {
     if (fVerbose)
     {
         std::cout << "\n----- Event cut -----\n";
     }
 
-    const Bool_t goodVz = (fVz[0] <= ev->vz()) && (ev->vz() <= fVz[1]);
+    const bool goodVz = (fVz[0] <= event.vz()) && (event.vz() <= fVz[1]);
     if (fVerbose)
     {
-        std::cout << Form("vz        : %5.2f <= %5.2f < %5.2f \t %s \n", fVz[0], ev->vz(), fVz[1], (goodVz) ? "true" : "false");
+        std::cout << Form("vz        : %5.2f <= %5.2f < %5.2f \t %s \n", fVz[0], event.vz(), fVz[1], (goodVz) ? "true" : "false");
     }
 
-    const Bool_t goodHiBin = (fHiBin[0] <= ev->hiBin()) && (ev->hiBin() <= fHiBin[1]);
+    const bool goodHiBin = (fHiBin[0] <= event.hiBin()) && (event.hiBin() <= fHiBin[1]);
     if (fVerbose)
     {
-        std::cout << Form("hiBin        : %d <= %d <= %d \t %s \n", fHiBin[0], ev->hiBin(), fHiBin[1], (goodHiBin) ? "true" : "false");
+        std::cout << Form("hiBin        : %d <= %d <= %d \t %s \n", fHiBin[0], event.hiBin(), fHiBin[1], (goodHiBin) ? "true" : "false");
     }
 
-    const Bool_t goodHiBinShifted = (fHiBin[0] <= ev->hiBinWithShift()) && (ev->hiBinWithShift() <= fHiBin[1]);
+    const bool goodHiBinShifted = (fHiBin[0] <= event.hiBinWithShift()) && (event.hiBinWithShift() <= fHiBin[1]);
     if (fVerbose)
     {
-        std::cout << Form("hiBin With Shift        : %d <= %d <= %d \t %s \n", fHiBin[0], ev->hiBinWithShift(), fHiBin[1], (goodHiBin) ? "true" : "false");
+        std::cout << Form("hiBin With Shift        : %d <= %d <= %d \t %s \n", fHiBin[0], event.hiBinWithShift(), fHiBin[1], (goodHiBinShifted) ? "true" : "false");
     }
 
-    const Bool_t goodPtHat = ((fPtHat[0] < ev->ptHat()) && (ev->ptHat() <= fPtHat[1])) || (ev->ptHat() < 0);
+    const bool goodPtHat = ((fPtHat[0] < event.ptHat()) && (event.ptHat() <= fPtHat[1])) || (event.ptHat() < 0);
 
     if (fVerbose)
     {
-        std::cout << Form("ptHat        : %9.2f <= %9.2f < %9.2f or ptHat < 0 \t %s \n", fPtHat[0], ev->ptHat(), fPtHat[1], (goodPtHat) ? "true" : "false");
+        std::cout << Form("ptHat        : %9.2f <= %9.2f < %9.2f or ptHat < 0 \t %s \n", fPtHat[0], event.ptHat(), fPtHat[1], (goodPtHat) ? "true" : "false");
     }
 
-    const Bool_t goodMultiplicity = (fMultiplicity[0] <= ev->multiplicity()) && (ev->multiplicity() <= fMultiplicity[1]);
+    // pT-hat weight, like pT hat: only for events with a pT hat (MC)
+    const bool goodPtHatWeight = ((fPtHatWeight[0] <= event.ptHatWeight()) && (event.ptHatWeight() <= fPtHatWeight[1])) || (event.ptHat() < 0);
+    if (fVerbose)
+    {
+        std::cout << Form("ptHat weight : %g <= %g <= %g or ptHat < 0 \t %s \n", fPtHatWeight[0], event.ptHatWeight(), fPtHatWeight[1],
+                          (goodPtHatWeight) ? "true" : "false");
+    }
+
+    const double centrality = event.centrality();
+    const bool goodCentrality = (fCentVal[0] <= centrality) && (centrality <= fCentVal[1]);
+    if (fVerbose)
+    {
+        std::cout << Form("centrality   : %5.2f <= %5.2f <= %5.2f \t %s \n", fCentVal[0], centrality, fCentVal[1], (goodCentrality) ? "true" : "false");
+    }
+
+    const bool goodLumi = (fLumi[0] <= event.lumi()) && (event.lumi() <= fLumi[1]);
+    if (fVerbose)
+    {
+        std::cout << Form("lumi         : %u <= %u <= %u \t %s \n", fLumi[0], event.lumi(), fLumi[1], (goodLumi) ? "true" : "false");
+    }
+
+    const bool goodMultiplicity = (fMultiplicity[0] <= event.multiplicity()) && (event.multiplicity() <= fMultiplicity[1]);
 
     if (fVerbose)
     {
-        std::cout << Form("multiplicty   : %i <= %i <= %i  \t %s \n", fMultiplicity[0], ev->multiplicity(), fMultiplicity[1], (goodMultiplicity) ? "true" : "false");
+        std::cout << Form("multiplicty   : %i <= %i <= %i  \t %s \n", fMultiplicity[0], event.multiplicity(), fMultiplicity[1], (goodMultiplicity) ? "true" : "false");
     }
 
     // nVertices() is -1 when the vertices were not read; it then fails an active cut
-    const Bool_t goodNVertices = !fUseNVerticesCut || ((fNVertices[0] <= ev->nVertices()) && (ev->nVertices() <= fNVertices[1]));
+    const bool goodNVertices = !fUseNVerticesCut || ((fNVertices[0] <= event.nVertices()) && (event.nVertices() <= fNVertices[1]));
 
     if (fVerbose && fUseNVerticesCut)
     {
-        std::cout << Form("nVertices     : %i <= %i <= %i  \t %s \n", fNVertices[0], ev->nVertices(), fNVertices[1], (goodNVertices) ? "true" : "false");
+        std::cout << Form("nVertices     : %i <= %i <= %i  \t %s \n", fNVertices[0], event.nVertices(), fNVertices[1], (goodNVertices) ? "true" : "false");
     }
 
-    Bool_t goodFilter = kTRUE;
+    bool goodFilter = true;
 
-    for (size_t i = 0; i < ev->skimFilterNamesAndValues().size(); i++)
+    for (size_t i = 0; i < event.skimFilterNamesAndValues().size(); i++)
     {
-        if (ev->skimFilterNamesAndValues()[i].second == 0)
+        if (event.skimFilterNamesAndValues()[i].second == 0)
         {
-            goodFilter = kFALSE;
+            goodFilter = false;
             if (fVerbose)
             {
-                std::cout << Form("Event filter failed: %s\n", ev->skimFilterNamesAndValues()[i].first.c_str());
+                std::cout << Form("Event filter failed: %s\n", event.skimFilterNamesAndValues()[i].first.c_str());
             }
             break;
         }
     }
-    Bool_t goodTrigger = kTRUE;
-    for (size_t i = 0; i < ev->triggerNamesAndValues().size(); i++)
+    bool goodTrigger = true;
+    for (size_t i = 0; i < event.triggerNamesAndValues().size(); i++)
     {
-        if (ev->triggerNamesAndValues()[i].second == 0)
+        if (event.triggerNamesAndValues()[i].second == 0)
         {
-            goodTrigger = kFALSE;
+            goodTrigger = false;
             if (fVerbose)
             {
-                std::cout << Form("Event trigger failed: %s\n", ev->triggerNamesAndValues()[i].first.c_str());
+                std::cout << Form("Event trigger failed: %s\n", event.triggerNamesAndValues()[i].first.c_str());
             }
             break;
         }
     }
 
-    Bool_t passEvent = goodVz && goodHiBin && goodPtHat && goodMultiplicity && goodNVertices && goodFilter && goodHiBinShifted && goodTrigger;
+    bool passEvent = goodVz && goodHiBin && goodPtHat && goodPtHatWeight && goodCentrality && goodLumi && goodMultiplicity && goodNVertices && goodFilter &&
+                     goodHiBinShifted && goodTrigger;
     (passEvent) ? fEventsPassed++ : fEventsFailed++;
 
     return passEvent;

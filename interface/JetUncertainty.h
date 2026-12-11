@@ -40,7 +40,7 @@ class JetUncertainty
         Initialized = false;
         Initialize(File);
     }
-    ~JetUncertainty() {}
+    virtual ~JetUncertainty() = default;
     void SetJetPT(double value) { JetPT = value; }
     void SetJetEta(double value) { JetEta = value; }
     void SetJetPhi(double value) { JetPhi = value; }

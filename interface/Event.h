@@ -19,127 +19,113 @@
 
 // C++ headers
 #include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
 
 //________________
 class Event : public TObject
 {
    public:
-    /// @brief Default constructor
-    Event();
-    /// @brief Parametrized constructor
-    Event(const UInt_t& runId, const ULong64_t& eventId, const UInt_t& lumi, const Float_t& vx, const Float_t& vy, const Float_t& vz, const Int_t& hiBin,
-          const Int_t& hiBinShifted, const Float_t& ptHat, const Float_t& w, const Int_t& nBadJets, const Int_t& mult, const Int_t& genMult, const Long64_t& eveNumber,
-          const Float_t& hiHFPlus, const Float_t& hiHFMinus, const int& corrNtrkoff, const int& subEventMult, const int& pythiaMult, const Float_t& hiHFPF,
-          const float& impactPara);
-    /// @brief Destructor
-    virtual ~Event();
+    /// @brief List of (trigger or skim filter name, decision) pairs
+    typedef std::vector<std::pair<std::string, int>> NameValueList;
+
+    /// @brief Default constructor: every field starts at the default given below
+    Event() = default;
+    /// @brief Destructor: the jets and tracks go with their collections
+    virtual ~Event() = default;
 
     //
     // Setters
     //
 
     /// @brief Set run index
-    void setRunId(const UInt_t& id) { fRunId = id; }
+    void setRunId(unsigned int id) { fRunId = id; }
     /// @brief Set event index
-    void setEventId(const ULong64_t& id) { fEventId = id; }
+    void setEventId(unsigned long long id) { fEventId = id; }
     /// @brief Set luminosity
-    void setLumi(const UInt_t& lumi) { fLumi = lumi; }
-    /// @brief Set vertex x position
-    void setVx(const Float_t& vx) { fVx = vx; }
-    /// @brief Set vertex y position
-    void setVy(const Float_t& vy) { fVy = vy; }
+    void setLumi(unsigned int lumi) { fLumi = lumi; }
     /// @brief Set vertex z position
-    void setVz(const Float_t& vz) { fVz = vz; }
-    /// @brief Set vertex x, y, and z coordinates
-    void setVertex(const Float_t& x, const Float_t& y, const Float_t& z)
-    {
-        fVx = x;
-        fVy = y;
-        fVz = z;
-    }
+    void setVz(float vz) { fVz = vz; }
     /// @brief Set centrality bin (0-200)
-    void setHiBin(const Int_t& hiBin) { fHiBin = hiBin; }
+    void setHiBin(int hiBin) { fHiBin = hiBin; }
     ///@brief Set Shifted Centrality Bin
-    void setHiBinShifted(const Int_t& hiBinShifted) { fHiBinShifted = hiBinShifted; }
+    void setHiBinShifted(int hiBinShifted) { fHiBinShifted = hiBinShifted; }
     /// @brief Set ptHat
-    void setPtHat(const Float_t& ptHat) { fPtHat = ptHat; }
+    void setPtHat(float ptHat) { fPtHat = ptHat; }
     /// @brief Set event weight
-    void setPtHatWeight(const Float_t& w) { fPtHatWeight = w; }
-    /// @brief Set number of particle flow jets with pT > pThat
-    void setNumberOfOverscaledPFJets(const Int_t& n) { fNBadJets = (UChar_t)n; }
+    void setPtHatWeight(float w) { fPtHatWeight = w; }
     /// @brief Set reference multiplicity (CMS way)
-    void setMultiplicity(const Int_t& mult) { fMult = (UShort_t)mult; }
-    /// @brief Set reference multiplicity (CMS way)
-    void setGenMultiplicity(const Int_t& genMult) { fGenMult = (UShort_t)genMult; }
+    void setMultiplicity(int mult) { fMult = (unsigned short)mult; }
+    /// @brief Set generated multiplicity
+    void setGenMultiplicity(int genMult) { fGenMult = (unsigned short)genMult; }
     /// @brief Set the flag that generated jet collection is filled to true
-    void setGenJetCollectionIsFilled() { fGenJetsCollectionIsFilled = kTRUE; }
+    void setGenJetCollectionIsFilled() { fGenJetsCollectionIsFilled = true; }
     /// @brief Set event number in the process
-    void setEventNumber(const Long64_t& eventNumber) { fEventNumber = eventNumber; }
-    /// @brief Set trigger name and value
-    void setTriggerNameAndValue(const std::vector<std::pair<std::string, Int_t>>& triggerNameValuePair) { fTriggerNamesAndValues = triggerNameValuePair; }
-    /// @brief Set skim filter name and value
-    void setSkimFilterNameAndValue(const std::vector<std::pair<std::string, Int_t>>& filterNameValuePair) { fSkimFilterNamesAndValues = filterNameValuePair; }
+    void setEventNumber(long long eventNumber) { fEventNumber = eventNumber; }
+    /// @brief Set trigger names and values
+    void setTriggerNameAndValue(NameValueList triggerNameValuePair) { fTriggerNamesAndValues = std::move(triggerNameValuePair); }
+    /// @brief Set skim filter names and values
+    void setSkimFilterNameAndValue(NameValueList filterNameValuePair) { fSkimFilterNamesAndValues = std::move(filterNameValuePair); }
     /// @brief Set HiHFPlus
-    void setHiHFPlus(const Float_t& hiHFPlus) { fHiHFPlus = hiHFPlus; }
+    void setHiHFPlus(float hiHFPlus) { fHiHFPlus = hiHFPlus; }
     /// @brief Set HiHFMinus
-    void setHiHFMinus(const Float_t& hiHFMinus) { fHiHFMinus = hiHFMinus; }
+    void setHiHFMinus(float hiHFMinus) { fHiHFMinus = hiHFMinus; }
     ///@brief Set Corrected Multiplicity
-    void setCorrectedNtrkoff(const int& corrNtrkoff) { fCorrectedNtrkoff = corrNtrkoff; }
+    void setCorrectedNtrkoff(int corrNtrkoff) { fCorrectedNtrkoff = corrNtrkoff; }
     /// @brief Set Subevent Multiplicity
-    void setSubEventMultiplicity(const int& subEventMult) { fSubEventMultiplicity = subEventMult; }
+    void setSubEventMultiplicity(int subEventMult) { fSubEventMultiplicity = subEventMult; }
     ///@brief Set PYTHIA Multiplicity
-    void setPYTHIAMultiplicity(const int& pythiaMult) { fPYTHIAMultiplicity = pythiaMult; }
+    void setPYTHIAMultiplicity(int pythiaMult) { fPYTHIAMultiplicity = pythiaMult; }
     ///@brief Set HiHFPF
-    void setHiHFPF(const Float_t& hiHFPF) { fHiHFPF = hiHFPF; }
+    void setHiHFPF(float hiHFPF) { fHiHFPF = hiHFPF; }
     /// @brief set Impact parameter
-    void setImpactPara(const float& impactPara) { fImpactParameter = impactPara; }
+    void setImpactPara(float impactPara) { fImpactParameter = impactPara; }
     /// @brief Set number of reconstructed non-fake primary vertices
-    void setNVertices(const Int_t& n) { fNVertices = n; }
+    void setNVertices(int n) { fNVertices = n; }
 
     /// @brief  Print event information
-    void print();
+    void print() const;
 
     //
     // Getters
     //
 
     /// @brief Return run index
-    UInt_t runId() const { return fRunId; }
+    unsigned int runId() const { return fRunId; }
     /// @brief Return event index
-    ULong64_t eventId() const { return fEventId; }
+    unsigned long long eventId() const { return fEventId; }
     /// @brief Return luminosity
-    UInt_t lumi() const { return fLumi; }
+    unsigned int lumi() const { return fLumi; }
     /// @brief Return vertex z
-    Float_t vz() const { return fVz; }
+    float vz() const { return fVz; }
     /// @brief Return hiBin bin
-    Int_t hiBin() const { return (Int_t)fHiBin; }
+    int hiBin() const { return (int)fHiBin; }
     /// @brief Return hiBin bin for PYTHIA+HYDJET. This hiBin is -5% shifted to match multiplicity
     /// distribution with MB PbPb data
-    Int_t hiBinWithShift() const { return (fHiBinShifted); }
+    int hiBinWithShift() const { return (fHiBinShifted); }
     /// @brief Return centrality bin
-    Double_t centrality() const { return (fHiBin < 0) ? -5 : 100. - Double_t(200 - fHiBin) * 0.5; }
+    double centrality() const { return (fHiBin < 0) ? -5 : 100. - double(200 - fHiBin) * 0.5; }
     /// @brief Return ptHat
-    Float_t ptHat() const { return fPtHat; }
+    float ptHat() const { return fPtHat; }
     /// @brief Return event weight
-    Float_t ptHatWeight() const { return fPtHatWeight; }
-    /// @brief Return number of particle flow jets in even with pT > pThat
-    Int_t numberOfOverscaledPFJets() const { return (Int_t)fNBadJets; }
-    /// @brief Return reference multiplicity (CMS way)
-    Int_t multiplicity() const { return (Int_t)fMult; }
+    float ptHatWeight() const { return fPtHatWeight; }
+    /// @brief Return reference multiplicity (CMS way). It is 10 unless the tracks or the OO skim set it
+    int multiplicity() const { return (int)fMult; }
     /// @brief Return gen multiplicity (CMS way)
-    Int_t genMultiplicity() const { return (Int_t)fGenMult; }
+    int genMultiplicity() const { return (int)fGenMult; }
     /// @brief Return if generated jet collection filled
-    Bool_t isGenJetCollectionFilled() const { return fGenJetsCollectionIsFilled; }
+    bool isGenJetCollectionFilled() const { return fGenJetsCollectionIsFilled; }
     /// @brief Return number of particle flow jets
-    UInt_t numberOfRecoJets() const { return this->recoJetCollection()->size(); }
+    unsigned int numberOfRecoJets() const { return this->recoJetCollection()->size(); }
     /// @brief Return number of generated jets
-    UInt_t numberOfGenJets() const { return this->genJetCollection()->size(); }
+    unsigned int numberOfGenJets() const { return this->genJetCollection()->size(); }
     /// @brief Return event number in the process
-    Long64_t eventNumber() const { return fEventNumber; }
+    long long eventNumber() const { return fEventNumber; }
     /// @brief Return HiHFPlus
-    Float_t hiHFPlus() const { return fHiHFPlus; }
+    float hiHFPlus() const { return fHiHFPlus; }
     /// @brief Return HiHFMinus
-    Float_t hiHFMinus() const { return fHiHFMinus; }
+    float hiHFMinus() const { return fHiHFMinus; }
     ///@brief Return Corrected Ntrkoff
     int correctedNtrkoff() const { return fCorrectedNtrkoff; }
     /// @brief Return Subevent Multiplicity
@@ -149,85 +135,84 @@ class Event : public TObject
     /// @brief Rerturns impact parameter
     float impactParameter() const { return fImpactParameter; }
     /// @brief Return number of reconstructed non-fake primary vertices (-1 if not read, see ForestReader::useVertexCount)
-    Int_t nVertices() const { return fNVertices; }
+    int nVertices() const { return fNVertices; }
     ///@brief Return HiHFPF
-    Float_t hiHFPF() const { return fHiHFPF; }
-    /// @brief Return pointer to a collection of tracks
-    TrackCollection* trackCollection() const { return fTrackCollection; }
+    float hiHFPF() const { return fHiHFPF; }
+    /// @brief Return pointer to a collection of tracks. The event owns the collections and their elements: the non-const
+    /// accessors are for filling the event (the reader), the const ones for reading it (the analyses)
+    TrackCollection* trackCollection() { return &fTrackCollection; }
+    const TrackCollection* trackCollection() const { return &fTrackCollection; }
     /// @brief Return pointer to a collection of MC tracks
-    GenTrackCollection* genTrackCollection() const { return fGenTrackCollection; }
+    GenTrackCollection* genTrackCollection() { return &fGenTrackCollection; }
+    const GenTrackCollection* genTrackCollection() const { return &fGenTrackCollection; }
     /// @brief Return pointer to a collection of reco jets
-    RecoJetCollection* recoJetCollection() const { return fRecoJetCollection; }
+    RecoJetCollection* recoJetCollection() { return &fRecoJetCollection; }
+    const RecoJetCollection* recoJetCollection() const { return &fRecoJetCollection; }
     /// @brief Return pointer to a collection of generated jets
-    GenJetCollection* genJetCollection() const { return fGenJetCollection; }
-    /// @brief Return trigger name and value vector
-    std::vector<std::pair<std::string, Int_t>> triggerNamesAndValues() const { return fTriggerNamesAndValues; }
-    /// @brief Return skim filter name and value vector
-    std::vector<std::pair<std::string, Int_t>> skimFilterNamesAndValues() const { return fSkimFilterNamesAndValues; }
+    GenJetCollection* genJetCollection() { return &fGenJetCollection; }
+    const GenJetCollection* genJetCollection() const { return &fGenJetCollection; }
+    /// @brief Return trigger names and values (a reference: no copy)
+    const NameValueList& triggerNamesAndValues() const { return fTriggerNamesAndValues; }
+    /// @brief Return skim filter names and values (a reference: no copy)
+    const NameValueList& skimFilterNamesAndValues() const { return fSkimFilterNamesAndValues; }
 
    private:
     /// @brief Run index
-    UInt_t fRunId;
+    unsigned int fRunId{0};
     /// @brief Event index
-    ULong64_t fEventId;
+    unsigned long long fEventId{0};
     /// @brief Luminosity value
-    UInt_t fLumi;
-    /// @brief Vertex x position
-    Float_t fVx;
-    /// @brief Vertex y position
-    Float_t fVy;
+    unsigned int fLumi{0};
     /// @brief Vertex z position
-    Float_t fVz;
+    float fVz{0};
     /// @brief Centrality bin
-    Short_t fHiBin;
+    short fHiBin{-1};
     ///@brief Shifted Centrality Bin
-    Short_t fHiBinShifted;
+    short fHiBinShifted{-10};
     /// @brief pthat sclaing
-    Float_t fPtHat;
+    float fPtHat{-1};
     /// @brief Event weight scaling
-    Float_t fPtHatWeight;
-    /// @brief Number of jets with pT > pThat
-    UChar_t fNBadJets;
+    float fPtHatWeight{-1};
     /// @brief Reference charged track multiplicity (CMS way)
-    UShort_t fMult;
+    unsigned short fMult{10};
     /// @brief Reference Gen Charged track multiplicity (CMS way)
-    UShort_t fGenMult;
+    unsigned short fGenMult{0};
     /// @brief Subevent Multiplicity
-    int fSubEventMultiplicity;
+    int fSubEventMultiplicity{-1};
     ///@brief PYTHIA Multiplicity
-    int fPYTHIAMultiplicity;
+    int fPYTHIAMultiplicity{-1};
     ///@brief Corrected Ntrkoff
-    int fCorrectedNtrkoff;
+    int fCorrectedNtrkoff{0};
     /// @brief Check if collection of generated jets is filled
-    Bool_t fGenJetsCollectionIsFilled;
+    bool fGenJetsCollectionIsFilled{false};
     ///@brief Event number in the process
-    Long64_t fEventNumber;
+    long long fEventNumber{0};
     ///@brief Hi FOrward Calorimeter positive eta energy
-    Float_t fHiHFPlus;
+    float fHiHFPlus{0};
     ///@brief Hi Forward Calorimeter negative eta energy
-    Float_t fHiHFMinus;
+    float fHiHFMinus{0};
     ///@brief HiHFPF
-    Float_t fHiHFPF;
+    float fHiHFPF{0.};
     ///@brief Trigger name and triggervalue vector for event
-    std::vector<std::pair<std::string, Int_t>> fTriggerNamesAndValues;
+    NameValueList fTriggerNamesAndValues;
     ///@brief Skim filter name and filter value vector for event
-    std::vector<std::pair<std::string, Int_t>> fSkimFilterNamesAndValues;
+    NameValueList fSkimFilterNamesAndValues;
     /// @brief Impact parameter
-    float fImpactParameter;
+    float fImpactParameter{-1.};
     /// @brief Number of reconstructed non-fake primary vertices (-1 if not read)
-    Int_t fNVertices;
+    int fNVertices{-1};
 
     /// @brief Reco jet collection
-    RecoJetCollection* fRecoJetCollection;
+    RecoJetCollection fRecoJetCollection;  //!
     /// @brief Generated jet collection
-    GenJetCollection* fGenJetCollection;
+    GenJetCollection fGenJetCollection;  //!
 
     /// @brief Track collection
-    TrackCollection* fTrackCollection;
+    TrackCollection fTrackCollection;  //!
     /// @brief MC track collection
-    GenTrackCollection* fGenTrackCollection;
+    GenTrackCollection fGenTrackCollection;  //!
 
-    ClassDef(Event, 1)
+    ClassDef(Event, 3)
 };
 
 #endif  // #define Event_h

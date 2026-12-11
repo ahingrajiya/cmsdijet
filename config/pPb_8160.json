@@ -1,0 +1,196 @@
+{
+  "note": "pPb 8.16 TeV dijets, as src/pPbDijetAna.cxx sets them (draft, 11 Dec). Choose a sample by name; its block adds to the rest. MC jobs pass their pT-hat range, e.g. eventCuts.ptHat=[220,280]",
+  "system": "pPb",
+  "energyGeV": 8160,
+  "auxDir": "../aux_files",
+  "forest": {
+    "fileType": "AOD",
+    "jetCollection": "ak4PFJetAnalyzer",
+    "trackTree": "ppTrack",
+    "triggers": [],
+    "filters": [
+      "pBeamScrapingFilter", "pPAprimaryVertexFilter", "HBHENoiseFilterResultRun2Loose", "phfCoincFilter",
+      "pVertexFilterCutdz1p0"
+    ]
+  },
+  "jetCorrections": {"note": "JEC and JEU files are names in <auxDir>/pPb_8160/JEC/, applied in this order", "jetID": "PF"},
+  "eventCuts": {"vz": [-15, 15]},
+  "jetCuts": {"eta": [-5, 5], "pt": [0, 8160]},
+  "trackCuts": {
+    "pt": [0.4, 1000],
+    "eta": [-2.4, 2.4],
+    "ptErrOverPtMax": 0.1,
+    "dxySigMax": 3,
+    "dzSigMax": 3,
+    "highPurity": true,
+    "charged": true
+  },
+  "dijet": {
+    "leadPtMin": 50,
+    "subLeadPtMin": 30,
+    "leadEta": [-2.1, 2.1],
+    "subLeadEta": [-2.1, 2.1],
+    "deltaPhiMinOverPi": 0.875,
+    "useAveragePt": false,
+    "cmEtaBoost": 0.4654094531
+  },
+  "inclusiveJets": {"correctedPtMin": 50, "eta": [-2.1, 2.1]},
+  "multiplicity": {"type": "hiHFPlus", "trackPtMin": 0.4, "trackEta": [-2.4, 2.4], "inJet": false, "trackingClosure": false},
+  "trackingEfficiency": {"generator": "EPOS", "table": "pPb_8160/trk_eff_table/pPb_EPOS_2D_efftables.root"},
+  "weights": {
+    "ptHat": {
+      "note": "MC: weight = factor x events / events in the input; bins are low < pT-hat <= high, high null: no upper edge",
+      "bins": [
+        {"low": 15, "high": 30, "factor": 1.0404701e-06, "events": 961104},
+        {"low": 30, "high": 50, "factor": 7.7966624e-08, "events": 952110},
+        {"low": 50, "high": 80, "factor": 1.0016052e-08, "events": 952554},
+        {"low": 80, "high": 120, "factor": 1.3018269e-09, "events": 996844},
+        {"low": 120, "high": 170, "factor": 2.2648493e-10, "events": 964681},
+        {"low": 170, "high": 220, "factor": 4.0879112e-11, "events": 999260},
+        {"low": 220, "high": 280, "factor": 1.1898939e-11, "events": 964336},
+        {"low": 280, "high": 370, "factor": 3.3364433e-12, "events": 995036},
+        {"low": 370, "high": 460, "factor": 7.6612402e-13, "events": 958160},
+        {"low": 460, "high": 540, "factor": 2.1341026e-13, "events": 981427},
+        {"low": 540, "high": null, "factor": 7.9191586e-14, "events": 1000000}
+      ]
+    },
+    "vz": {
+      "note": "MC: the event is weighted by 1 / f(vz)",
+      "use": false,
+      "pieces": [
+        {
+          "from": -15.1,
+          "to": 15.1,
+          "coefficients": [
+            0.856516, -0.0159813, 0.00436628, -0.00012862, 2.61129e-05, -4.16965e-07, 1.73711e-08, -3.11953e-09,
+            6.24993e-10
+          ]
+        }
+      ]
+    },
+    "multiplicity": {
+      "note": "MC: pieces apply for from <= x < to, 1 elsewhere",
+      "pieces": [
+        {"from": 10, "to": 60, "coefficients": [0.994057, -0.014468, 0.000223186]},
+        {"from": 60, "to": 250, "coefficients": [-0.819857, 0.0486311, -0.000412493, 1.12352e-06]}
+      ]
+    },
+    "dijet": {"use": false, "type": "Gen", "table": "pPb_8160/Dijet_Weight/DJWEPOS.root"}
+  },
+  "unfolding": {
+    "use": true,
+    "validationWeight": {
+      "note": "unfolding closure: hValidationTruth_W is filled with weight 1 + sum of these gaussians in gen xj",
+      "gaussians": [
+        {"amplitude": 1.0, "mean": 0.55, "sigma": 0.1},
+        {"amplitude": -0.5, "mean": 0.95, "sigma": 0.07}
+      ]
+    }
+  },
+  "binning": {
+    "ptBins": [0, 20, 30, 40, 50, 70, 100, 200],
+    "xjBins": [
+      0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25, 0.275, 0.3, 0.325, 0.35, 0.375, 0.4, 0.425,
+      0.45, 0.475, 0.5, 0.525, 0.55, 0.575, 0.6, 0.625, 0.65, 0.675, 0.7, 0.725, 0.75, 0.775, 0.8, 0.825, 0.85,
+      0.875, 0.9, 0.925, 0.95, 0.975, 1
+    ],
+    "multiplicityBins": [0, 20, 60, 1000],
+    "hiHFBins": [0, 20, 60, 1000]
+  },
+  "histograms": {
+    "save": {
+      "inclusive": false,
+      "recoDijet": true,
+      "genDijet": true,
+      "unfolding": true,
+      "qa": false,
+      "event": true,
+      "tracking": false,
+      "quenching": true
+    }
+  },
+  "samples": {
+    "data_pgoing": {
+      "isMC": false,
+      "isPbGoing": false,
+      "jetCorrections": {
+        "jecFiles": [
+          "Autumn16_HI_pPb_Pbgoing_Embedded_MC_L2Relative_AK4PF.txt",
+          "Summer16_23Sep2016HV4_DATA_L2L3Residual_AK4PF.txt"
+        ],
+        "applyPPbJES": true,
+        "jeu": {"type": 0, "file": "Summer16_23Sep2016HV4_DATA_Uncertainty_AK4PF.txt"}
+      },
+      "eventCuts": {"multiplicity": [10, 600]},
+      "multiplicity": {"range": [0, 10000]},
+      "weights": {
+        "multiplicity": {"use": false}
+      }
+    },
+    "data_Pbgoing": {
+      "isMC": false,
+      "isPbGoing": true,
+      "jetCorrections": {
+        "jecFiles": [
+          "Autumn16_HI_pPb_pgoing_Embedded_MC_L2Relative_AK4PF.txt",
+          "Summer16_23Sep2016HV4_DATA_L2L3Residual_AK4PF.txt"
+        ],
+        "applyPPbJES": true,
+        "jeu": {"type": 0, "file": "Summer16_23Sep2016HV4_DATA_Uncertainty_AK4PF.txt"}
+      },
+      "eventCuts": {"multiplicity": [10, 600]},
+      "multiplicity": {"range": [0, 10000]},
+      "weights": {
+        "multiplicity": {"use": false}
+      }
+    },
+    "mc_pgoing": {
+      "isMC": true,
+      "isPbGoing": false,
+      "forest": {"useGenParticles": true, "matchedJetsOnly": true},
+      "jetCorrections": {
+        "jecFiles": ["Autumn16_HI_pPb_pgoing_Embedded_MC_L2Relative_AK4PF.txt"],
+        "applyPPbJES": true,
+        "jer": {"type": -1, "seed": 1729}
+      },
+      "multiplicity": {"range": [10, 400]},
+      "weights": {
+        "multiplicity": {"use": true}
+      }
+    },
+    "mc_Pbgoing": {
+      "isMC": true,
+      "isPbGoing": true,
+      "forest": {"useGenParticles": true, "matchedJetsOnly": true},
+      "jetCorrections": {
+        "jecFiles": ["Autumn16_HI_pPb_Pbgoing_Embedded_MC_L2Relative_AK4PF.txt"],
+        "applyPPbJES": true,
+        "jer": {"type": -1, "seed": 1729}
+      },
+      "multiplicity": {"range": [10, 400]},
+      "weights": {
+        "multiplicity": {"use": true}
+      }
+    },
+    "mc_unembedded_pgoing": {
+      "isMC": true,
+      "isPbGoing": false,
+      "forest": {"useGenParticles": true},
+      "jetCorrections": {"jecFiles": ["Autumn16_HI_pPb_pgoing_Unembedded_MC_L2Relative_AK4PF.txt"], "applyPPbJES": false},
+      "multiplicity": {"range": [0, 400]},
+      "weights": {
+        "multiplicity": {"use": false}
+      }
+    },
+    "mc_unembedded_Pbgoing": {
+      "isMC": true,
+      "isPbGoing": true,
+      "forest": {"useGenParticles": true},
+      "jetCorrections": {"jecFiles": ["Autumn16_HI_pPb_Pbgoing_Unembedded_MC_L2Relative_AK4PF.txt"], "applyPPbJES": false},
+      "multiplicity": {"range": [0, 400]},
+      "weights": {
+        "multiplicity": {"use": false}
+      }
+    }
+  }
+}

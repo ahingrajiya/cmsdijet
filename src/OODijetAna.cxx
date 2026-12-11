@@ -18,6 +18,10 @@
 #include "../interface/Manager.h"
 #include "../interface/TrackCut.h"
 
+// C++ headers
+#include <memory>
+#include <utility>
+
 // ROOT headers
 #include "TFile.h"
 #include "TMath.h"
@@ -26,22 +30,20 @@ using namespace std;
 
 void usage()
 {
-    std::cout << "./programName inputFileList oFileName isMC isEmbedded \n";
+    std::cerr << "./programName inputFileList oFileName isMC isEmbedded \n";
 }
 int main(int argc, char* argv[])
 {
-    Bool_t isMC{kTRUE};
+    bool isMC{true};
     TString inFileName;
-    Int_t collEnergyGeV{5360};
+    int collEnergyGeV{5360};
     TString collSystem{"OO"};
-    Int_t collYear{2025};
     TString jetBranchNameEmbedded{"akCs4PFJetAnalyzer"};
     TString jetBranchNameUnembedded{"ak4PFJetAnalyzer"};
     TString oFileName{};
     std::vector<std::string> JECFiles;
     TString JEUFileName{};
-    Double_t ptHatCut[2]{50., 10000.};
-    Bool_t isEmbedded{kTRUE};
+    bool isEmbedded{true};
     bool unfold = true;
     std::vector<double> multiplicityBins = {0.0, 10., 20., 30., 40., 50., 60., 70., 80., 90., 100., 110., 120., 130., 140., 150., 160., 170., 180., 190., 200.};
     std::vector<double> hiHFBins = {0., 10., 20., 30., 40., 50., 70., 90., 120., 150., 180., 210., 250., 300., 350., 400., 450., 500., 550., 1000.};
@@ -54,10 +56,6 @@ int main(int argc, char* argv[])
     std::vector<std::string> filtersmc{"pprimaryVertexFilter"};
     std::vector<std::string> triggers{"HLT_MinimumBiasHF_OR_BptxAND_v1"};
     std::string UEType{"HIJING"};
-    Int_t smearType{0};            // 0 - Nominal Smearing, 1 - JER Smearing, 2 - JEC Smearing
-    Bool_t useJERSmearing{false};  // Use JER Smearing for MC
-    Bool_t useJEU{false};          // 0 - No JEC Uncertainty, 1 - JEC Uncertainty Up, -1 - JEC Uncertainty Down
-    Int_t JEUType{0};              // 0 - No JEU, 1 - JEU Up, -1 - JEU Down
     std::string path2DijetWeight = "../aux_files/pp_5360/Dijet_Weight/DiJetWeight.root";
     HistoConfig writeConfig = {true, false, false, false, false, false, false, false};
     std::vector<std::string> trkEffTable = {
@@ -76,7 +74,7 @@ int main(int argc, char* argv[])
 
     if (argc <= 4)
     {
-        std::cout << "Too few arguments passed. Terminating !" << std::endl;
+        std::cerr << "Too few arguments passed. Terminating !" << std::endl;
         usage();
         return -1;
     }
@@ -91,26 +89,22 @@ int main(int argc, char* argv[])
     JECFiles.push_back("Prompt25HIOO_V1_MC_L2Relative_AK4PF.txt");
 
     // Initialize package manager
-    Manager* manager = new Manager{};
+    auto manager = std::make_unique<Manager>();
 
     // Initialize event cuts
-    EventCut* eventCut = new EventCut{};
+    auto eventCut = std::make_unique<EventCut>();
     eventCut->setVz(-15., 15.);
-    // if (isMC)
-    // {
-    //     eventCut->setPtHat(ptHatCut[0], ptHatCut[1]);
-    // }
     // eventCut->setVerbose();
 
     // Initialize jet cuts
-    JetCut* jetCut = new JetCut{};
+    auto jetCut = std::make_unique<JetCut>();
     jetCut->setEta(-5.0, 5.0);
     jetCut->setPt(0., 5360.);
     // jetCut->setVerbose();
 
     // Initiazlize Track Cuts
 
-    TrackCut* trackCut = new TrackCut{};
+    auto trackCut = std::make_unique<TrackCut>();
     trackCut->setPt(0.4, 1000.);
     trackCut->setEta(-2.4, 2.4);
     trackCut->setPtErr(0.1);
@@ -122,43 +116,38 @@ int main(int argc, char* argv[])
 
     // Initialize Forest Reader
 
-    ForestReader* reader = new ForestReader{inFileName};
-    reader->setForestFileType(ForestReader::ForestFileType::MiniAOD);
-    reader->setIsMc(isMC);
-    reader->useTrackBranch("PbPbTracks");
-
-    if (isMC)
+    ForestConfig config;
+    config.inputFile = inFileName.Data();
+    config.fileType = ForestConfig::FileType::MiniAOD;
+    config.system = ForestConfig::System::OO;
+    config.energyGeV = collEnergyGeV;
+    config.isMC = isMC;
+    config.useTracks = true;
+    config.trackTree = "PbPbTracks";
+    if (isMC && isEmbedded)
     {
-        if (isEmbedded)
-        {
-            reader->setMatchedJets();
-            reader->useGenTrackBranch();
-            reader->setStoreLocation(kTRUE);
-        }
+        config.matchedJetsOnly = true;
+        config.useGenParticles = true;
+        config.xrootdPrefix = ForestConfig::kVanderbiltXrootd;
     }
-    if (!isMC)
-    {
-        reader->useHltBranch();
-        reader->setTriggers(triggers);
-    }
+    if (!isMC) config.triggers = triggers;
+    config.useJets = true;
+    config.jetCollection = jetBranchNameEmbedded.Data();
+    config.jecFiles = JECFiles;
+    config.useJetID = true;
+    config.jetIDType = 2;
 
-    reader->useJets();
-    reader->setJetCollectionBranchName(jetBranchNameEmbedded.Data());
-    reader->setCollidingEnergy(collEnergyGeV);
-    reader->setCollidingSystem(ForestReader::CollidingSystemType::OO);
-    reader->setYearOfDataTaking(collYear);
-    reader->addJECFile(JECFiles);
-    reader->setUseJetID();
-    reader->setJetIDType(2);
-    reader->eventsToProcess(-1);
-    reader->setJetCut(jetCut);
-    reader->setTrackCut(trackCut);
-    reader->setEventCut(eventCut);
+    auto ownedReader = std::make_unique<ForestReader>(config);
+    ForestReader* reader = ownedReader.get();  // the manager owns the reader; the analysis and histograms use it
+    reader->setEventCut(std::move(eventCut));
+    reader->setJetCut(std::move(jetCut));
+    reader->setTrackCut(std::move(trackCut));
 
-    manager->setEventReader(reader);
+    manager->setEventReader(std::move(ownedReader));
 
     // Dijet Analysis
-    DiJetAnalysis* analysis = new DiJetAnalysis{};
+    auto ownedAnalysis = std::make_unique<DiJetAnalysis>();
+    DiJetAnalysis* analysis = ownedAnalysis.get();  // the manager owns the analysis
     analysis->setIsMC(isMC);
 
     analysis->setReader(reader);
@@ -187,7 +176,7 @@ int main(int argc, char* argv[])
     }
 
     // Initialize Histomanager
-    HistoManagerDiJet* hm = new HistoManagerDiJet{};
+    auto hm = std::make_unique<HistoManagerDiJet>();
     hm->setMultiplicityBins(multiplicityBins);
     hm->setHiHFEnergyBins(hiHFBins);
     hm->setPtBins(ptBins);
@@ -196,20 +185,18 @@ int main(int argc, char* argv[])
     hm->setIsMC(isMC);
     hm->setConfig(writeConfig);
 
-    analysis->addHistoManager(hm);
-    manager->addAnalysis(analysis);
+    analysis->addHistoManager(hm.get());
+    manager->addAnalysis(std::move(ownedAnalysis));
     manager->init();
     hm->init();
     analysis->setNEventsInSample(reader->nEventsTotal());
     manager->performAnalysis();
     manager->finish();
 
-    TFile* oFile = new TFile(oFileName, "RECREATE");
+    auto oFile = std::make_unique<TFile>(oFileName, "RECREATE");
     hm->projectHistograms();
     hm->writeOutput();
     oFile->Close();
-    delete oFile;
-    delete manager;
 
     return 0;
 }

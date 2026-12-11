@@ -73,6 +73,24 @@ struct DijetInfo
     double deltaPhi = -999.0;
     double xj = -999.0;
 };
+
+/// @brief The multiplicities of one event (DiJetAnalysis::eventMultiplicities)
+struct EventMultiplicities
+{
+    /// @brief Reconstructed tracks that passed the track cut of the reader (Event::multiplicity)
+    int reco = 0;
+    /// @brief Reconstructed tracks in the track pT and eta range of the analysis
+    int recoInRange = 0;
+    /// @brief The same tracks, each counted with its tracking-efficiency correction (-1 if the table is missing)
+    float corrected = 0;
+    /// @brief Charged generated particles in the track pT and eta range (MC)
+    int gen = 0;
+    /// @brief Those of them from the underlying event, sube > 0 (MC)
+    int sube = 0;
+    /// @brief The multiplicity chosen with setMultiplicityType: the multiplicity axis of the histograms
+    double selected = 0;
+};
+
 class DiJetAnalysis : public BaseAnalysis
 {
    public:
@@ -84,8 +102,6 @@ class DiJetAnalysis : public BaseAnalysis
     ///@brief Initializing variables
     void init();
 
-    ///@brief Process events
-    void processEvents(const Event* ev);
     ///@brief Finish analysis
     void finish();
     ///@brief Return reprots of all selections applied
@@ -121,32 +137,8 @@ class DiJetAnalysis : public BaseAnalysis
     void setReader(ForestReader* reader) { fReader = reader; }
     /// @brief Set Center of mass reference frame for pPb
     void setUseCMFrame() noexcept { fUseCMFrame = true; }
-    ///@brief Set Eta Boost
-    void setEtaBoost(double boost)
-    {
-        if (!fIsMC)
-        {
-            if (fIsPbGoing)
-            {
-                fEtaBoost = -boost;
-            }
-            else if (!fIsPbGoing)
-            {
-                fEtaBoost = boost;
-            }
-        }
-        else if (fIsMC)
-        {
-            if (fIsPbGoing)
-            {
-                fEtaBoost = boost;
-            }
-            else if (!fIsPbGoing)
-            {
-                fEtaBoost = -boost;
-            }
-        }
-    }
+    ///@brief Set Eta Boost, stored as +boost if flipPPbZ() and -boost otherwise: call setIsMC and the beam direction first
+    void setEtaBoost(double boost) { fEtaBoost = flipPPbZ() ? boost : -boost; }
     void setUsePtHatReweight() noexcept { fUsePtHatReweight = true; }
     ///@brief Set if to use centrality weight
     void setUseCentralityWeight() noexcept { fUseCentralityWeight = true; }
@@ -246,10 +238,6 @@ class DiJetAnalysis : public BaseAnalysis
     /// @brief Multiplicity weights
     /// @param multiplicity Multiplicity of the event
     /// @return Array of weights for multiplicity ranges
-    double* MultiplicityWeight(const int& multiplicity);
-    /// @brief Multiplicity weights
-    /// @param multiplicity Multiplicity of the event
-    /// @return Array of weights for multiplicity ranges
     double MultiplicityWeight(const double& multiplicity);
     /// @brief Dijet weights
     /// @param ispPb Set to be true if it is pPb dataset. For PbPb dataset it needs is set to be
@@ -263,33 +251,83 @@ class DiJetAnalysis : public BaseAnalysis
     /// @param phi2 Jet Phi 2
     /// @return returns delta phi between two jets between -pi and pi
     double DeltaPhi(const double& phi1, const double& phi2);
-    /// @brief Process all the events
+    /// @brief Process one event: find the dijets, compute the weights and multiplicities, fill all histograms
     /// @param event Event object
     void processEvent(const Event* event);
-    /// @brief Process Reco Jets
+    /// @brief Count the event and print the progress every 50000 events
+    void reportProgress();
+    /// @brief Leading and subleading reco jets (JEC-corrected pT, CM-frame eta) with the dijet selection applied
+    DijetInfo findRecoDijet(const Event* event);
+    /// @brief Leading and subleading generator-level partners (ref) of the reco jets, with the dijet selection (MC)
+    DijetInfo findRefDijet(const Event* event);
+    /// @brief Leading and subleading gen jets with the dijet selection (MC)
+    DijetInfo findGenDijet(const Event* event);
+    /// @brief Apply CheckDijet to a leading and subleading jet and, if they pass, compute their delta phi and xj
+    /// @param useJetID Require the jet ID of both jets (reco); generator-level jets have none
+    void selectDijet(DijetInfo& dijet, bool useJetID);
+    /// @brief A valid dijet whose jets are back to back: delta phi above setDeltaPhi
+    bool isBackToBack(const DijetInfo& dijet) const { return dijet.isValidDijet && dijet.deltaPhi > fDeltaPhi; }
+    /// @brief All multiplicities of the event; fills the tracking-closure histograms on the way
+    EventMultiplicities eventMultiplicities(const Event* event, double eventWeight);
+    /// @brief The multiplicity chosen with setMultiplicityType (0 reco, 1 gen, 2 corrected, 3 gen or subevent,
+    /// 4 centrality bin, 5 HF+ energy)
+    double selectedMultiplicity(const Event* event, const EventMultiplicities& mult) const;
+    /// @brief Event histograms filled before the jets: pT-hat, centrality, HF and the multiplicity distributions
+    void fillEventHistograms(const Event* event, double eventWeight, const EventMultiplicities& mult);
+    /// @brief Event histograms filled after the jets: vertex, multiplicities and HF correlations, also in events with a
+    /// back-to-back reco dijet
+    void fillEventActivityHistograms(const Event* event, double eventWeight, const EventMultiplicities& mult, const DijetInfo& recoDijet);
+    /// @brief Track selection of the multiplicities and of the selected-track histograms: pT > fMinTrkPt and
+    /// fTrkEtaRange[0] <= eta <= fTrkEtaRange[1] (lab frame); prints the decision in debug mode
+    bool isSelectedTrack(const Track& track) const;
+    /// @brief The same selection for a gen particle, which must also be charged
+    bool isSelectedTrack(const GenTrack& track) const;
+    /// @brief True if the tracking-efficiency table of the collision system (pPb, PbPb or OO) is loaded
+    bool hasTrackingEfficiency() const;
+    /// @brief Tracking-efficiency correction of a track from the table of the collision system (pPb, PbPb or OO)
+    float trackingCorrection(double trackPt, double trackEta, int hiBin) const;
+    /// @brief Number of tracks (reco or gen) within dR <= 0.4 of a jet axis
+    template <class TrackCollection>
+    int tracksInJet(float jetEta, float jetPhi, const TrackCollection& tracks);
+    /// @brief Process Reco Jets: the inclusive jets, then the reco and (MC) ref dijets
     /// @param event Event object
-    void processRecoJets(const Event* event, const double& event_Weight, const double& multiplicityBin, const DijetInfo& recoDijet, const DijetInfo& refDijet);
-    /// @brief Process Gen Jets
+    void processRecoJets(const Event* event, const double& eventWeight, const double& multiplicityBin, const DijetInfo& recoDijet, const DijetInfo& refDijet);
+    /// @brief Inclusive histograms of one reco jet, and in MC its JES and ref jet
+    void fillRecoJet(const Event* event, const RecoJet& jet, double eventWeight, double multiplicityBin);
+    /// @brief JES of a reco jet against its ref jet, and the flavor fractions (MC)
+    void fillJetEnergyScale(const RecoJet& jet, double eventWeight, double multiplicityBin);
+    /// @brief Inclusive histograms of the ref jet of a reco jet (MC)
+    void fillRefJet(const RecoJet& jet, double jetFlavor, double eventWeight, double multiplicityBin);
+    /// @brief Leading-subleading histograms of the reco dijet, before and after the dijet selection
+    void fillRecoDijet(const Event* event, const DijetInfo& recoDijet, double eventWeight, double multiplicityBin);
+    /// @brief Histograms of a back-to-back reco dijet: xj, pT, HF, the unfolding totals
+    void fillBackToBackRecoDijet(const Event* event, const DijetInfo& recoDijet, double eventWeight, double multiplicityBin);
+    /// @brief xj of the ref jets of a back-to-back reco dijet, also ordered by ref pT (MC)
+    void fillMatchedRefXj(const DijetInfo& recoDijet, double eventWeight, double multiplicityBin);
+    /// @brief Leading-subleading histograms of the ref dijet, and the xj of its reco jets (MC)
+    void fillRefDijet(const Event* event, const DijetInfo& refDijet, double eventWeight, double multiplicityBin);
+    /// @brief Process Gen Jets: the inclusive gen jets, then the gen dijet
     /// @param event Event object
-    void processGenJets(const Event* event, const double& event_Weight, const double& multiplicityBin, const DijetInfo& genDijet, const DijetInfo& recoDijet);
+    void processGenJets(const Event* event, const double& eventWeight, const double& multiplicityBin, const DijetInfo& genDijet, const DijetInfo& recoDijet);
+    /// @brief Inclusive histograms of one gen jet
+    void fillGenJet(const Event* event, const GenJet& jet, double eventWeight, double multiplicityBin);
+    /// @brief Leading-subleading histograms of the gen dijet, before and after the dijet selection
+    void fillGenDijet(const Event* event, const DijetInfo& genDijet, double eventWeight, double multiplicityBin);
     /// @brief Calculate Dijet weight
     /// @param recoDijet reco dijet information
-    /// @param refDijet ref dijet information
     /// @param genDijet gen dijet information
     /// @return dijet weight
-    float CalculateDijetWeight(const DijetInfo& recoDijet, const DijetInfo& refDijet, const DijetInfo& genDijet);
+    float CalculateDijetWeight(const DijetInfo& recoDijet, const DijetInfo& genDijet);
     /// @brief Process Reco Tracks
     /// @param event Event object
-    /// @param event_Weight Event weight
-    /// @param multWeight Multiplicity weight
+    /// @param eventWeight Event weight
     /// @param multiplicityBin Multiplicity bin
-    void processRecoTracks(const Event* event, const double& event_Weight, const double& multiplicityBin);
+    void processRecoTracks(const Event* event, const double& eventWeight, const double& multiplicityBin);
     /// @brief Process Gen Tracks
     /// @param event Event object
-    /// @param event_Weight Event weight
-    /// @param multWeight Multiplicity weight
+    /// @param eventWeight Event weight
     /// @param multiplicityBin Multiplicity bin
-    void processGenTracks(const Event* event, const double& event_Weight, const double& multiplicityBin);
+    void processGenTracks(const Event* event, const double& eventWeight, const double& multiplicityBin);
     /// @brief Check if all dijet requirements are satisfied
     /// @param leadJetPt Found leading jet pt
     /// @param leadJetEta Found leading jet eta
@@ -304,16 +342,16 @@ class DiJetAnalysis : public BaseAnalysis
     /// @param subLeadJetPt Subleading jet pt
     /// @return Xj value Xj = Suleading jet pt / Leading Jet pt
     double Asymmetry(const float& leadJetPt, const float& subLeadJetPt);
-    /// @brief  Find Multiplicity Bin
-    /// @param multiplicity or HiHF energy
-    /// @return Multiplicity Bin. 1 for 60-120, 2 for 120-185, 3 for 185-250, 4 for 250-400
-    double FindBin(const double& multiplicity, const std::map<double, double>& Bins);
-    /// @brief Move to Center of Mass Frame
-    /// @param jetEta Jet Eta
-    float MoveToCMFrame(const float& jetEta);
-    /// @brief Move to Lab Frame
-    /// @param jetEta Jet Eta
-    float MoveToLabFrame(const float& jetEta);
+    /// @brief The pPb direction rule: true for MC with the Pb beam going to positive eta (setIsPbGoing) and for data with
+    /// the proton going to positive eta. Where it is true, MoveToCMFrame, MoveToLabFrame and FlipVertexZ negate pPb eta
+    /// and vz, and setEtaBoost keeps the sign of the boost
+    bool flipPPbZ() const noexcept { return fIsMC == fIsPbGoing; }
+    /// @brief Jet eta in the pPb centre-of-mass frame: eta + fEtaBoost, negated if flipPPbZ(). Unchanged for the other
+    /// systems, and for pPb with the CM frame off
+    float MoveToCMFrame(float jetEta) const;
+    /// @brief Jet eta in the lab frame: for pPb the eta negated if flipPPbZ() (no boost); for the other systems
+    /// eta + fEtaBoost (0 unless setEtaBoost is called)
+    float MoveToLabFrame(float jetEta) const;
     /// @brief Set up Dijet weight table
     void SetUpDijetWeight(const std::string& dijetWeightTable);
     ///@brief Set up collision system booleans
@@ -324,10 +362,8 @@ class DiJetAnalysis : public BaseAnalysis
     ///@param jetEta Jet Eta
     ///@return Returns 1 for Backward , 2 for Mid , 3 for Forward, and -1 for not in any region
     int GetDiJetRegion(const float& jetEta);
-    ///@brief Flip Vertex
-    ///@param vertexz Vertex Z for pPb
-    ///@return Returns the vertexz after flipping it for pPb
-    float FlipVertexZ(const float& vertexz);
+    ///@brief Vertex z, negated for pPb if flipPPbZ()
+    float FlipVertexZ(float vertexz) const;
     ///@brief Get Bin for Dijet Weight
     ///@param binEdges Bin Edges of Histogram
     ///@param value Value to search for in bin edges
@@ -370,15 +406,22 @@ class DiJetAnalysis : public BaseAnalysis
     /// @param ptBins pt bin edges
     /// @return integer index calculated for flattening of unfolding distribution
     int getFlattenedIndex(const double xj, const double pt, const std::vector<double>& xjBins, const std::vector<double>& ptBins);
-    /// @brief  Unfolding function
-    /// @param event Event object
+    /// @brief Unfolding histograms of an MC event: the response matrix and the matched spectra if the reco and gen dijets
+    /// are the same two jets, and the total reco and truth spectra; each also for sample A or B, which hold half of the
+    /// events each (closure test)
     /// @param eventWeight Event weight
     /// @param multBin multiplicity or centrality bin
     /// @param recoDijet Reco Dijet information
-    /// @param refDijet Ref Dijet information
     /// @param genDijet Gen Dijet Information
-    void unfolding(const Event* event, const double& eventWeight, const double& multBin, const DijetInfo& recoDijet, const DijetInfo& refDijet,
-                   const DijetInfo& genDijet);
+    void unfolding(const double& eventWeight, const double& multBin, const DijetInfo& recoDijet, const DijetInfo& genDijet);
+    /// @brief Unfolding bin of a dijet (xj and leading-jet pT flattened by getFlattenedIndex); -1 if the dijet is not back
+    /// to back or is outside the xj and pT bins
+    int unfoldingBin(const DijetInfo& dijet);
+    /// @brief True if the reco and gen dijets are the same two jets (jetMatching): lead with lead and subleading with
+    /// subleading, or the two swapped
+    bool dijetsMatch(const DijetInfo& recoDijet, const DijetInfo& genDijet);
+    /// @brief Fills the response matrix and the matched reco and gen spectra, for the whole sample and for its half
+    void fillResponse(int recoBin, int genBin, double multBin, double eventWeight, bool inSampleA);
     /// @brief Finding matched gen jet for given reco jet
     /// @param recoEta reco jet pseudorapidity
     /// @param recoPhi reco jet phi

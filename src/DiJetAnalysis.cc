@@ -12,6 +12,13 @@
 // Jet Analysis Header
 #include "../interface/DiJetAnalysis.h"
 
+#include "../interface/Log.h"
+
+// C++ headers
+#include <array>
+#include <stdexcept>
+#include <tuple>
+
 ClassImp(DiJetAnalysis)
 
     namespace
@@ -38,7 +45,32 @@ ClassImp(DiJetAnalysis)
         }
         return info;
     }
-}
+
+    /// @brief Leading and subleading jet pT, eta and phi, the multiplicity bin and pT-hat: the axes of the
+    /// leading-subleading sparses (hLeadSubLeadJets*, hRefLeadRefSubLeadJets*, hGenLeadGenSubLeadJets*)
+    std::array<double, 8> dijetAxes(const DijetInfo& dijet, const double multiplicityBin, const double ptHat)
+    {
+        return {dijet.lead.pt, dijet.lead.eta, dijet.lead.phi, dijet.subLead.pt, dijet.subLead.eta, dijet.subLead.phi, multiplicityBin, ptHat};
+    }
+
+    /// @brief Banner of a processing step (verbose mode)
+    void printBanner(const char* step)
+    {
+        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
+        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
+        std::cout << "================Processing " << step << "==================" << std::endl;
+        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
+        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
+    }
+
+    /// @brief Fills a histogram of the whole sample and the same histogram of the half (A or B) the event is in
+    template <class HistogramPtr, class... Values>
+    void fillWithHalf(HistogramPtr all, HistogramPtr halfA, HistogramPtr halfB, bool inA, Values... values)
+    {
+        all->Fill(values...);
+        (inA ? halfA : halfB)->Fill(values...);
+    }
+}  // namespace
 
 DiJetAnalysis::DiJetAnalysis() : BaseAnalysis()
 {
@@ -50,11 +82,7 @@ DiJetAnalysis::~DiJetAnalysis()
 
 void DiJetAnalysis::init()
 {
-    std::cout << std::endl;
-    std::cout << "==================================================================================" << std::endl;
-    std::cout << "DiJetAnalysis::init  Initializing DiJet Analysis" << std::endl;
-    std::cout << "==================================================================================" << std::endl;
-    std::cout << std::endl;
+    Log::section("DiJetAnalysis: initialising");
     report();
 
     CollSystem(*fReader);
@@ -67,18 +95,12 @@ void DiJetAnalysis::init()
     }
     SetUpWeightFunctions();
 
-    std::cout << std::endl;
-    std::cout << "DiJetAnalysis::init Initializing Analysis Completed. Exiting DiJetAnalysis::init" << std::endl;
-    std::cout << "==================================[Done]================================" << std::endl;
+    Log::done("DiJetAnalysis: initialising");
 }
 
 void DiJetAnalysis::SetUpWeightFunctions()
 {
-    std::cout << std::endl;
-    std::cout << "==================================================================================" << std::endl;
-    std::cout << "DiJetAnalysis::Setting up Weight Functions for " << fCollSystem << std::endl;
-    std::cout << "==================================================================================" << std::endl;
-    std::cout << std::endl;
+    Log::section("DiJetAnalysis: weight functions for " + fCollSystem);
     std::cout << "Use VertexZ Weights : " << std::boolalpha << fDoVzWeight << std::endl;
     std::cout << "Use Multiplicity Weights : " << std::boolalpha << fUseMultiplicityWeight << std::endl;
     std::cout << "Use HiHF Weights : " << std::boolalpha << fUseHiHFWeight << std::endl;
@@ -129,8 +151,7 @@ void DiJetAnalysis::SetUpWeightFunctions()
             fJetPtWeight->SetParameters(9.54788e-01, 6.57695e-04);
         }
     }
-    std::cout << "DiJetAnalysis::SetUpWeightFunctions Setting up Weight Functions for " << fCollSystem << " completed." << std::endl;
-    std::cout << "==================================[Done]================================" << std::endl;
+    Log::done("DiJetAnalysis: weight functions for " + fCollSystem);
 }
 
 void DiJetAnalysis::SetUpDijetWeight(const std::string& dijetWeightTable)
@@ -147,17 +168,12 @@ void DiJetAnalysis::SetUpDijetWeight(const std::string& dijetWeightTable)
         typeStr = "Ref";
     else if (fWeightType == DijetWeightType::Gen)
         typeStr = "Gen";
-    std::cout << std::endl;
-    std::cout << "============================================================================================" << std::endl;
-    std::cout << "DiJetAnalysis::SetUpDijetWeight Setting up Dijet Weight with DiJet Weight Type : " << typeStr << std::endl;
-    std::cout << "============================================================================================" << std::endl;
-    std::cout << std::endl;
+    Log::section("DiJetAnalysis: dijet weight (" + typeStr + ")");
     std::cout << "Dijet Weight Table: " << dijetWeightTable << std::endl;
     std::unique_ptr<TFile> localWeightFile(TFile::Open(dijetWeightTable.c_str(), "OPEN"));
     if (!localWeightFile || localWeightFile->IsZombie())
     {
-        std::cerr << "Dijet weight table not found" << std::endl;
-        return;
+        throw std::runtime_error("DiJetAnalysis::SetUpDijetWeight: cannot open the dijet weight table " + dijetWeightTable);
     }
     TH2D* hDijetWeight = nullptr;
     if (fWeightType == DijetWeightType::Reco)
@@ -174,17 +190,12 @@ void DiJetAnalysis::SetUpDijetWeight(const std::string& dijetWeightTable)
     }
     else
     {
-        std::cerr << "Dijet weight type is not selected or wrong selection. Please select Dijet "
-                     "Weight time from Reco, Ref or Gen"
-                  << std::endl;
-        std::cerr << "Returning Dijet Weight = 0" << std::endl;
-        return;
+        throw std::invalid_argument("DiJetAnalysis::SetUpDijetWeight: set the dijet weight type (Reco, Ref or Gen)");
     }
 
     if (!hDijetWeight)
     {
-        std::cerr << "Dijet weight histogram not found" << std::endl;
-        throw std::runtime_error("Dijet weight histogram not found");
+        throw std::runtime_error("DiJetAnalysis::SetUpDijetWeight: no " + typeStr + " histogram in " + dijetWeightTable);
     }
 
     fXBinCount = hDijetWeight->GetNbinsX();
@@ -217,8 +228,7 @@ void DiJetAnalysis::SetUpDijetWeight(const std::string& dijetWeightTable)
             fBinContent[(i - 1) * fYBinCount + (j - 1)] = hDijetWeight->GetBinContent(i, j);
         }
     }
-    std::cout << "Dijet Weight Table Loaded Successfully" << std::endl;
-    std::cout << "==================================[Done]================================" << std::endl;
+    Log::done("DiJetAnalysis: dijet weight (" + typeStr + ")");
 }
 
 int DiJetAnalysis::BinBinarySearch(const std::vector<double>& binEdges, const double& bin)
@@ -251,7 +261,7 @@ double DiJetAnalysis::uniform01()
     return dist_(gen_);
 }
 
-float DiJetAnalysis::CalculateDijetWeight(const DijetInfo& recoDijet, const DijetInfo& refDijet, const DijetInfo& genDijet)
+float DiJetAnalysis::CalculateDijetWeight(const DijetInfo& recoDijet, const DijetInfo& genDijet)
 {
     if (!fUseDijetWeight) return 1.0f;
 
@@ -292,67 +302,40 @@ float DiJetAnalysis::CalculateDijetWeight(const DijetInfo& recoDijet, const Dije
 
 void DiJetAnalysis::SetUpTrackingEfficiency(std::vector<std::string> trackingEfficiencyTable)
 {
-    // std::cout << "Dijet Analysis::SetUpTrackingEfficiency Setting up Tracking EfficiencyT Tables"
-    // << std::endl;
-    if (fSystem == CollisionSystem::PbPb && trackingEfficiencyTable.size() > 0)
+    if (fSystem == CollisionSystem::pp)
     {
-        std::cout << std::endl;
-        std::cout << "===================================================================================" << std::endl;
-        std::cout << "Dijet Analysis::SetUpTrackingEfficiency Setting up Tracking Efficiency "
-                     "Tables for PbPb"
-                  << std::endl;
-        std::cout << "===================================================================================" << std::endl;
-        std::cout << std::endl;
+        std::cout << "DiJetAnalysis: no tracking efficiency correction for pp (the corrected multiplicity counts the tracks)" << std::endl;
+        return;
+    }
+    const bool hasTables = fSystem == CollisionSystem::PbPb || fSystem == CollisionSystem::pPb || fSystem == CollisionSystem::OO;
+    if (!hasTables || trackingEfficiencyTable.empty())
+    {
+        Log::warning("DiJetAnalysis::SetUpTrackingEfficiency", "no tracking efficiency table for ", fCollSystem);
+        return;
+    }
+    const std::string title = "DiJetAnalysis: tracking efficiency for " + fCollSystem;
+    Log::section(title);
+    if (fSystem == CollisionSystem::PbPb)
+    {
         std::cout << "Tracking Efficiency Table: " << trackingEfficiencyTable[0] << std::endl;
         fTrkEffPbPb = std::make_unique<TrkEff2018PbPb>("general", "", false, trackingEfficiencyTable[0]);
-        std::cout << "Tracking Efficiency Table Loaded Successfully" << std::endl;
-        std::cout << "==================================[Done]================================" << std::endl;
     }
-    else if (fSystem == CollisionSystem::pPb && trackingEfficiencyTable.size() > 0)
+    else if (fSystem == CollisionSystem::pPb)
     {
-        std::cout << std::endl;
-        std::cout << "===================================================================================" << std::endl;
-
-        std::cout << "Dijet Analysis::SetUpTrackingEfficiency Setting up Tracking Efficiency "
-                     "Tables for pPb"
-                  << std::endl;
-        std::cout << "===================================================================================" << std::endl;
-        std::cout << std::endl;
         std::cout << "Tracking Efficiency Table: " << trackingEfficiencyTable[0] << std::endl;
-
         fTrkEffpPb = std::make_unique<TrkEfficiencypPb>(trackingEfficiencyTable[0], fUEType);
-        std::cout << "Tracking Efficiency Table Loaded Successfully" << std::endl;
-        std::cout << "==================================[Done]================================" << std::endl;
-    }
-    else if (fSystem == CollisionSystem::OO && trackingEfficiencyTable.size() > 0)
-    {
-        std::cout << std::endl;
-        std::cout << "===================================================================================" << std::endl;
-
-        std::cout << "Dijet Analysis::SetUpTrackingEfficiency Setting up Tracking Efficiency "
-                     "Tables for OO"
-                  << std::endl;
-        std::cout << "===================================================================================" << std::endl;
-        std::cout << std::endl;
-        std::cout << "Tracking Efficiency Table for MinimumBias : " << trackingEfficiencyTable[0] << std::endl;
-        std::cout << "Tracking Efficiency Table for QCD : " << trackingEfficiencyTable[1] << std::endl;
-
-        fTrkEffOO = std::make_unique<TrkEfficiencyOO>(trackingEfficiencyTable[0], trackingEfficiencyTable[1]);
-        std::cout << "Tracking Efficiency Table Loaded Successfully" << std::endl;
-        std::cout << "==================================[Done]================================" << std::endl;
-    }
-    else if (fSystem == CollisionSystem::pp)
-    {
-        std::cout << std::endl;
-        std::cerr << "Tracking efficiency table not found for pp" << std::endl;
     }
     else
     {
-        std::cout << std::endl;
-        std::cerr << "Tracking efficiency table not found for the given system. Please Selected "
-                     "from pp, pPb or PbPb collision systems"
-                  << std::endl;
+        if (trackingEfficiencyTable.size() < 2)
+        {
+            throw std::invalid_argument("DiJetAnalysis::SetUpTrackingEfficiency: OO needs two tables (minimum bias, QCD)");
+        }
+        std::cout << "Tracking Efficiency Table for MinimumBias : " << trackingEfficiencyTable[0] << std::endl;
+        std::cout << "Tracking Efficiency Table for QCD : " << trackingEfficiencyTable[1] << std::endl;
+        fTrkEffOO = std::make_unique<TrkEfficiencyOO>(trackingEfficiencyTable[0], trackingEfficiencyTable[1]);
     }
+    Log::done(title);
 }
 
 std::pair<int, float> DiJetAnalysis::RecoCorrectedMultiplicity(const Event* event, const double& eventWeight, const double& multiplicityBin)
@@ -363,103 +346,44 @@ std::pair<int, float> DiJetAnalysis::RecoCorrectedMultiplicity(const Event* even
     }
     float iCorrectedMult = 0;
     int iRecoMult = 0;
-    TrackIterator recoIterator;
-    float iCorrectionFactor = 1.0;
-    for (recoIterator = event->trackCollection()->begin(); recoIterator != event->trackCollection()->end(); recoIterator++)
+    for (const Track& track : *event->trackCollection())
     {
-        double trackPt = (*recoIterator)->TrkPt();
-        double trackEta = (*recoIterator)->TrkEta();
+        if (!isSelectedTrack(track)) continue;
+        const double trackPt = track.TrkPt();
+        const double trackEta = track.TrkEta();
 
-        bool isGoodTrack = (trackPt > fMinTrkPt && trackEta >= fTrkEtaRange[0] && trackEta <= fTrkEtaRange[1]);
-        if (fDebug)
+        iRecoMult++;
+        float iCorrectionFactor = 1.0;
+        switch (fSystem)
         {
-            std::cout << Form("%5.2f < Track Pt: %5.2f , %5.2f < Track Eta: %5.2f < %5,2f \t %s \n", fMinTrkPt, trackPt, fTrkEtaRange[0], trackEta, fTrkEtaRange[1],
-                              (isGoodTrack) ? "True" : "False")
-                      << std::endl;
+            case CollisionSystem::pp:
+                iCorrectedMult += 1;
+                break;
+            case CollisionSystem::pPb:
+            case CollisionSystem::PbPb:
+            case CollisionSystem::OO:
+                if (!hasTrackingEfficiency())
+                {
+                    static bool warned = false;  // once per job, not for every track
+                    if (!warned)
+                        Log::warning("DiJetAnalysis::RecoCorrectedMultiplicity", "no tracking efficiency table for ", fCollSystem, ": corrected multiplicity -1");
+                    warned = true;
+                    iCorrectedMult = -1;
+                    continue;
+                }
+                iCorrectionFactor = trackingCorrection(trackPt, trackEta, event->hiBin());
+                iCorrectedMult += iCorrectionFactor;
+                break;
+            default:  // unknown system: no correction and no closure histograms
+                continue;
         }
 
-        if (isGoodTrack)
+        if (fDoTrackingClosures)
         {
-            iRecoMult++;
-            if (fSystem == CollisionSystem::pPb)
-            {
-                if (!fTrkEffpPb)
-                {
-                    std::cerr << "Tracking efficiency table not found for pPb" << std::endl;
-                    std::cout << "Please Set up Tracking table to calculate corrected multiplicity" << std::endl;
-                    std::cout << "Corrected Multiplicity will be returned as -1" << std::endl;
-                    iCorrectedMult = -1;
-                }
-                else
-                {
-                    iCorrectionFactor = fTrkEffpPb->getCorrection(trackPt, trackEta);
-                    iCorrectedMult += iCorrectionFactor;
-                    if (fDoTrackingClosures)
-                    {
-                        fHM->hTrackPtVsEta->Fill(trackEta, trackPt, multiplicityBin);
-                        fHM->hTrackPtVsEta_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight);
-                        fHM->hTrackPtVsEtaCorrected->Fill(trackEta, trackPt, multiplicityBin, iCorrectionFactor);
-                        fHM->hTrackPtVsEtaCorrected_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight * iCorrectionFactor);
-                    }
-                }
-            }
-            else if (fSystem == CollisionSystem::PbPb)
-            {
-                if (!fTrkEffPbPb)
-                {
-                    std::cerr << "Tracking efficiency table not found for PbPb" << std::endl;
-                    std::cout << "Please Set up Tracking table to calculate corrected multiplicity" << std::endl;
-                    std::cout << "Corrected Multiplicity will be returned as -1" << std::endl;
-                    iCorrectedMult = -1;
-                }
-                else
-                {
-                    iCorrectionFactor = fTrkEffPbPb->getCorrection(trackPt, trackEta, event->hiBin());
-                    iCorrectedMult += iCorrectionFactor;
-                    if (fDoTrackingClosures)
-                    {
-                        fHM->hTrackPtVsEta->Fill(trackEta, trackPt, multiplicityBin);
-                        fHM->hTrackPtVsEta_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight);
-                        fHM->hTrackPtVsEtaCorrected->Fill(trackEta, trackPt, multiplicityBin, iCorrectionFactor);
-                        fHM->hTrackPtVsEtaCorrected_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight * iCorrectionFactor);
-                    }
-                }
-            }
-
-            else if (fSystem == CollisionSystem::OO)
-            {
-                if (!fTrkEffOO)
-                {
-                    std::cerr << "Tracking efficiency table not found for OO" << std::endl;
-                    std::cout << "Please Set up Tracking table to calculate corrected multiplicity" << std::endl;
-                    std::cout << "Corrected Multiplicity will be returned as -1" << std::endl;
-                    iCorrectedMult = -1;
-                }
-                else
-                {
-                    iCorrectionFactor = fTrkEffOO->getCorrection(trackPt, trackEta, event->hiBin());
-                    iCorrectedMult += iCorrectionFactor;
-                    if (fDoTrackingClosures)
-                    {
-                        fHM->hTrackPtVsEta->Fill(trackEta, trackPt, multiplicityBin);
-                        fHM->hTrackPtVsEta_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight);
-                        fHM->hTrackPtVsEtaCorrected->Fill(trackEta, trackPt, multiplicityBin, iCorrectionFactor);
-                        fHM->hTrackPtVsEtaCorrected_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight * iCorrectionFactor);
-                    }
-                }
-            }
-            else if (fSystem == CollisionSystem::pp)
-            {
-                iCorrectionFactor = 1.0;
-                iCorrectedMult += 1;
-                if (fDoTrackingClosures)
-                {
-                    fHM->hTrackPtVsEta->Fill(trackEta, trackPt, multiplicityBin);
-                    fHM->hTrackPtVsEta_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight);
-                    fHM->hTrackPtVsEtaCorrected->Fill(trackEta, trackPt, multiplicityBin, iCorrectionFactor);
-                    fHM->hTrackPtVsEtaCorrected_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight * iCorrectionFactor);
-                }
-            }
+            fHM->hTrackPtVsEta->Fill(trackEta, trackPt, multiplicityBin);
+            fHM->hTrackPtVsEta_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight);
+            fHM->hTrackPtVsEtaCorrected->Fill(trackEta, trackPt, multiplicityBin, iCorrectionFactor);
+            fHM->hTrackPtVsEtaCorrected_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight * iCorrectionFactor);
         }
     }
     if (fDebug)
@@ -469,11 +393,70 @@ std::pair<int, float> DiJetAnalysis::RecoCorrectedMultiplicity(const Event* even
     return {iRecoMult, iCorrectedMult};
 }
 
+bool DiJetAnalysis::isSelectedTrack(const Track& track) const
+{
+    const double trackPt = track.TrkPt();
+    const double trackEta = track.TrkEta();
+    const bool selected = trackPt > fMinTrkPt && trackEta >= fTrkEtaRange[0] && trackEta <= fTrkEtaRange[1];
+    if (fDebug)
+    {
+        std::cout << Form("%5.2f < Track Pt: %5.2f , %5.2f < Track Eta: %5.2f < %5.2f \t %s \n", fMinTrkPt, trackPt, fTrkEtaRange[0], trackEta, fTrkEtaRange[1],
+                          selected ? "True" : "False")
+                  << std::endl;
+    }
+    return selected;
+}
+
+bool DiJetAnalysis::isSelectedTrack(const GenTrack& track) const
+{
+    const double trackPt = track.TrkPt();
+    const double trackEta = track.TrkEta();
+    const int trackCharge = track.TrkChg();
+    const bool selected = trackPt > fMinTrkPt && trackEta >= fTrkEtaRange[0] && trackEta <= fTrkEtaRange[1] && trackCharge != 0;
+    if (fDebug)
+    {
+        std::cout << Form("%5.2f < Track Pt: %5.2f , %5.2f <= Track Eta: %5.2f <= %5.2f, Track Charge = %i != 0 \t %s", fMinTrkPt, trackPt, fTrkEtaRange[0], trackEta,
+                          fTrkEtaRange[1], trackCharge, selected ? "True" : "False")
+                  << std::endl;
+    }
+    return selected;
+}
+
+bool DiJetAnalysis::hasTrackingEfficiency() const
+{
+    switch (fSystem)
+    {
+        case CollisionSystem::pPb:
+            return fTrkEffpPb != nullptr;
+        case CollisionSystem::PbPb:
+            return fTrkEffPbPb != nullptr;
+        case CollisionSystem::OO:
+            return fTrkEffOO != nullptr;
+        default:
+            return false;
+    }
+}
+
+float DiJetAnalysis::trackingCorrection(const double trackPt, const double trackEta, const int hiBin) const
+{
+    switch (fSystem)
+    {
+        case CollisionSystem::pPb:
+            return fTrkEffpPb->getCorrection(trackPt, trackEta);
+        case CollisionSystem::PbPb:
+            return fTrkEffPbPb->getCorrection(trackPt, trackEta, hiBin);
+        case CollisionSystem::OO:
+            return fTrkEffOO->getCorrection(trackPt, trackEta, hiBin);
+        default:
+            return 1.0;
+    }
+}
+
 std::pair<int, int> DiJetAnalysis::GenSubeMultiplicity(const Event* event, const double& eventWeight, const double& multiplicityBin)
 {
     if (!fIsMC)
     {
-        std::cerr << "This function is only for MC. MC is set to be FALSE." << std::endl;
+        Log::warning("DiJetAnalysis::GenSubeMultiplicity", "called for data");
         return {-1, -1};
     }
     if (fDebug)
@@ -495,36 +478,18 @@ std::pair<int, int> DiJetAnalysis::GenSubeMultiplicity(const Event* event, const
     }
     int iGenMult = 0;
     int iSubeMult = 0;
-    GenTrackIterator genIterator;
-    for (genIterator = event->genTrackCollection()->begin(); genIterator != event->genTrackCollection()->end(); genIterator++)
+    for (const GenTrack& track : *event->genTrackCollection())
     {
-        double trackPt = (*genIterator)->TrkPt();
-        double trackEta = (*genIterator)->TrkEta();
-        int trackCharge = (*genIterator)->TrkChg();
-        int trackSube = (*genIterator)->TrackSube();
-
-        bool isGoodTrack = (trackPt > fMinTrkPt && trackEta >= fTrkEtaRange[0] && trackEta <= fTrkEtaRange[1] && trackCharge != 0);
-        if (fDebug)
+        if (!isSelectedTrack(track)) continue;
+        iGenMult++;
+        if (fDoTrackingClosures)
         {
-            Form(
-                "%5.2f < Track Pt: %5.2f , %5.2f <= Track Eta: %5.2f <= %5.2f, Track Charge = %i "
-                "/= 0 \t %s \n",
-                fMinTrkPt, trackPt, fTrkEtaRange[0], trackEta, fTrkEtaRange[1], trackCharge, (isGoodTrack) ? "True" : "False");
+            const double trackPt = track.TrkPt();
+            const double trackEta = track.TrkEta();
+            fHM->hGenTrackPtVsEta->Fill(trackEta, trackPt, multiplicityBin);
+            fHM->hGenTrackPtVsEta_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight);
         }
-
-        if (isGoodTrack)
-        {
-            iGenMult++;
-            if (fDoTrackingClosures)
-            {
-                fHM->hGenTrackPtVsEta->Fill(trackEta, trackPt, multiplicityBin);
-                fHM->hGenTrackPtVsEta_W->Fill(trackEta, trackPt, multiplicityBin, eventWeight);
-            }
-            if (trackSube > 0)
-            {
-                iSubeMult++;
-            }
-        }
+        if (track.TrackSube() > 0) iSubeMult++;
     }
     if (fDebug)
     {
@@ -537,7 +502,7 @@ double DiJetAnalysis::MultiplicityWeight(const double& multiplicity)
 {
     if (!fIsMC || fSystem != CollisionSystem::pPb)
     {
-        std::cerr << "This function is only for MC. MC is set to be FALSE." << std::endl;
+        Log::warning("DiJetAnalysis::MultiplicityWeight", "pPb MC only: weight 1");
         return 1.0;
     }
 
@@ -545,7 +510,7 @@ double DiJetAnalysis::MultiplicityWeight(const double& multiplicity)
     {
         if (fDebug)
         {
-            std::cerr << "Multiplicity is out of range. Returning 1.0" << std::endl;
+            std::cout << "Multiplicity is out of range. Returning 1.0" << std::endl;
         }
         return 1.0;
     }
@@ -561,7 +526,7 @@ double DiJetAnalysis::MultiplicityWeight(const double& multiplicity)
     {
         if (fDebug)
         {
-            std::cerr << "Multiplicity is out of range. Returning 1.0" << std::endl;
+            std::cout << "Multiplicity is out of range. Returning 1.0" << std::endl;
         }
         return 1.0;
     }
@@ -575,39 +540,26 @@ float DiJetAnalysis::getDijetWeight(const double& leadPt, const double& subLeadP
     }
     if (!fIsMC)
     {
-        std::cerr << "Dijet Weight is calculated for MonteCarlo Only. MC is set to be FALSE." << std::endl;
-        std::cerr << "Returning Dijet Weight = 0" << std::endl;
+        Log::warning("DiJetAnalysis::getDijetWeight", "called for data: weight 0");
         return 0;
     }
-    if (fIsMC)
+    int xBin = BinBinarySearch(fXBinEdges, subLeadPt);
+    int yBin = BinBinarySearch(fYBinEdges, leadPt);
+    if (xBin < 0 || yBin < 0)
     {
-        int xBin = BinBinarySearch(fXBinEdges, subLeadPt);
-        int yBin = BinBinarySearch(fYBinEdges, leadPt);
-        if (xBin < 0 || yBin < 0)
+        if (fDebug)
         {
-            if (fDebug)
-            {
-                std::cout << "Bin Edges Out of Range for Lead Pt: " << leadPt << " and SubLead Pt: " << subLeadPt << std::endl;
-                std::cout << "XBins: " << xBin << ", YBins: " << yBin << std::endl;
-                std::cout << "Returning Dijet Weight = 1.0" << std::endl;
-            }
-            return 1.0;
+            std::cout << "Bin Edges Out of Range for Lead Pt: " << leadPt << " and SubLead Pt: " << subLeadPt << std::endl;
+            std::cout << "XBins: " << xBin << ", YBins: " << yBin << std::endl;
+            std::cout << "Returning Dijet Weight = 1.0" << std::endl;
         }
-        else
-        {
-            if (fDebug)
-            {
-                std::cout << "Dijet Weight : " << fBinContent[xBin * fXBinCount + yBin] << std::endl;
-            }
-            return fBinContent[xBin * fXBinCount + yBin];
-        }
-    }
-    else
-    {
-        std::cerr << "Dijet Weight is calculated for MonteCarlo Only. MC is set to be FALSE." << std::endl;
-        std::cerr << "Returning Dijet Weight = 1.0" << std::endl;
         return 1.0;
     }
+    if (fDebug)
+    {
+        std::cout << "Dijet Weight : " << fBinContent[xBin * fXBinCount + yBin] << std::endl;
+    }
+    return fBinContent[xBin * fXBinCount + yBin];
 }
 
 double DiJetAnalysis::EventWeight(const Event* event)
@@ -688,7 +640,7 @@ double DiJetAnalysis::pPbptHatWeight(const double& pthat)
         }
     }
 
-    std::cerr << "PtHat value " << pthat << " is out of range. Returning 1.0" << std::endl;
+    Log::warning("DiJetAnalysis::pPbptHatWeight", "pT-hat ", pthat, " is outside the table: weight 1");
     return 1.0;  // fallback if ptHat is not in any range
 }
 
@@ -696,11 +648,7 @@ void DiJetAnalysis::CollSystem(ForestReader& reader)
 {
     ForestReader::CollidingSystemType collSystem = reader.getCollidingSystem();
     {
-        std::cout << std::endl;
-        std::cout << "===================================================================================" << std::endl;
-        std::cout << "Setting up collision system from ForestReader::CollidingSystemType" << std::endl;
-        std::cout << "===================================================================================" << std::endl;
-        std::cout << std::endl;
+        Log::section("DiJetAnalysis: collision system");
         if (collSystem == ForestReader::CollidingSystemType::pp)
         {
             fSystem = CollisionSystem::pp;
@@ -734,9 +682,9 @@ void DiJetAnalysis::CollSystem(ForestReader& reader)
         }
         else
         {
-            std::cerr << "Invalid collision system. Please choose from pp, pPb, PbPb or OO" << std::endl;
+            throw std::invalid_argument("DiJetAnalysis::CollSystem: the reader's collision system is not pp, pPb, PbPb or OO");
         }
-        std::cout << "==================================[Done]================================" << std::endl;
+        Log::done("DiJetAnalysis: collision system");
     }
 }
 
@@ -784,31 +732,17 @@ double DiJetAnalysis::HiHFWeight(const double& hiHF)
     }
 }
 
-float DiJetAnalysis::MoveToCMFrame(const float& jetEta)
+float DiJetAnalysis::MoveToCMFrame(const float jetEta) const
 {
     if (fSystem != CollisionSystem::pPb)
     {
         return jetEta;
     }
     float jetEtaCM = jetEta;
-    if (fSystem == CollisionSystem::pPb && fUseCMFrame)
+    if (fUseCMFrame)
     {
         jetEtaCM = jetEta + fEtaBoost;
-
-        if (fIsMC)
-        {
-            if (fIsPbGoing)
-            {
-                jetEtaCM = -jetEtaCM;
-            }
-        }
-        else if (!fIsMC)
-        {
-            if (!fIsPbGoing)
-            {
-                jetEtaCM = -jetEtaCM;
-            }
-        }
+        if (flipPPbZ()) jetEtaCM = -jetEtaCM;
     }
     if (fDebug)
     {
@@ -818,29 +752,14 @@ float DiJetAnalysis::MoveToCMFrame(const float& jetEta)
     return jetEtaCM;
 }
 
-float DiJetAnalysis::MoveToLabFrame(const float& jetEta)
+float DiJetAnalysis::MoveToLabFrame(const float jetEta) const
 {
     float jetEtaLab = jetEta;
     if (fSystem == CollisionSystem::pPb)
     {
-        jetEtaLab = jetEta;
-
-        if (fIsMC)
-        {
-            if (fIsPbGoing)
-            {
-                jetEtaLab = -jetEtaLab;
-            }
-        }
-        else if (!fIsMC)
-        {
-            if (!fIsPbGoing)
-            {
-                jetEtaLab = -jetEtaLab;
-            }
-        }
+        if (flipPPbZ()) jetEtaLab = -jetEtaLab;
     }
-    else if (fSystem != CollisionSystem::pPb)
+    else
     {
         jetEtaLab = jetEta + fEtaBoost;
     }
@@ -933,27 +852,10 @@ int DiJetAnalysis::GetDiJetRegion(const float& jetEta)
     }
 }
 
-float DiJetAnalysis::FlipVertexZ(const float& vertexz)
+float DiJetAnalysis::FlipVertexZ(const float vertexz) const
 {
-    if (fSystem == CollisionSystem::pPb)
-    {
-        if (!fIsMC && !fIsPbGoing)
-        {
-            return (-vertexz);
-        }
-        else if (fIsMC && fIsPbGoing)
-        {
-            return (-vertexz);
-        }
-        else
-        {
-            return vertexz;
-        }
-    }
-    else
-    {
-        return vertexz;
-    }
+    if (fSystem == CollisionSystem::pPb && flipPPbZ()) return -vertexz;
+    return vertexz;
 }
 
 double DiJetAnalysis::GetJetFlavor(const int& partonFlavor)
@@ -978,224 +880,254 @@ double DiJetAnalysis::GetJetFlavor(const int& partonFlavor)
 
 void DiJetAnalysis::processEvent(const Event* event)
 {
-    if (fVerbose)
-    {
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "================Processing Events==================" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
-    }
-
-    fEventCounter++;
-    if (fEventCounter >= 50000)
-    {
-        fCycleCounter++;
-        std::cout << Form(
-                         "DiJetAnalysis::processEvent [INFO] Events processed: %d out of %i. "
-                         "Processed Sample fraction: %3.2f%%",
-                         fCycleCounter * 50000, fNEventsInSample, static_cast<double>(fCycleCounter * 50000) * 100. / fNEventsInSample)
-                  << std::endl;
-        fEventCounter = {0};
-    }
-    // std::cout << "Event Counter : " << event->eventNumber() << std::endl;
-
+    if (fVerbose) printBanner("Events");
+    reportProgress();
     if (!fHM)
     {
         throw std::runtime_error("Oops ! You are missing something ! It is Histogram Manager.");
-        return;
     }
-    double Event_Weight = EventWeight(event);
+    double eventWeight = EventWeight(event);
 
-    DijetInfo recoDijet = FindDijet(event->recoJetCollection()->begin(), event->recoJetCollection()->end(),
-                                    [&](const auto& jetPtr)
-                                    {
-                                        JetKinematics k;
-                                        k.pt = jetPtr->ptJECCorr();
-                                        k.eta = MoveToCMFrame(jetPtr->eta());
-                                        k.phi = jetPtr->phi();
-                                        k.id = jetPtr->JetID();
-                                        k.flavor = jetPtr->JetPartonFlavorForB();
-                                        if (fIsMC)
-                                        {
-                                            k.matchPt = jetPtr->RefJetPt();
-                                        }
-                                        return k;
-                                    });
+    // Leading and subleading jets: reco, and in MC the generator-level partners of the reco jets (ref) and the gen jets
+    const DijetInfo recoDijet = findRecoDijet(event);
+    const DijetInfo refDijet = fIsMC ? findRefDijet(event) : DijetInfo{};
+    const DijetInfo genDijet = fIsMC ? findGenDijet(event) : DijetInfo{};
 
-    recoDijet.isValidDijet = CheckDijet(recoDijet.lead.pt, recoDijet.lead.eta, recoDijet.subLead.pt, recoDijet.subLead.eta, recoDijet.lead.id, recoDijet.subLead.id);
-    if (recoDijet.isValidDijet)
-    {
-        recoDijet.deltaPhi = TMath::Abs(DeltaPhi(recoDijet.lead.phi, recoDijet.subLead.phi));
-        recoDijet.xj = Asymmetry(recoDijet.lead.pt, recoDijet.subLead.pt);
-    }
-
-    DijetInfo refDijet;
-    DijetInfo genDijet;
-
-    if (fIsMC)
-    {
-        refDijet = FindDijet(event->recoJetCollection()->begin(), event->recoJetCollection()->end(),
-                             [&](const auto& jetPtr)
-                             {
-                                 JetKinematics k;
-                                 k.pt = jetPtr->RefJetPt();
-                                 k.eta = MoveToCMFrame(jetPtr->RefJetEta());
-                                 k.phi = jetPtr->RefJetPhi();
-                                 k.id = true;
-                                 k.flavor = jetPtr->JetPartonFlavorForB();
-                                 k.matchPt = jetPtr->ptJECCorr();
-                                 return k;
-                             });
-
-        refDijet.isValidDijet = CheckDijet(refDijet.lead.pt, refDijet.lead.eta, refDijet.subLead.pt, refDijet.subLead.eta, true, true);
-        if (refDijet.isValidDijet)
-        {
-            refDijet.deltaPhi = TMath::Abs(DeltaPhi(refDijet.lead.phi, refDijet.subLead.phi));
-            refDijet.xj = Asymmetry(refDijet.lead.pt, refDijet.subLead.pt);
-        }
-
-        genDijet = FindDijet(event->genJetCollection()->begin(), event->genJetCollection()->end(),
-                             [&](const auto& jetPtr)
-                             {
-                                 JetKinematics k;
-                                 k.pt = jetPtr->pt();
-                                 k.eta = MoveToCMFrame(jetPtr->eta());
-                                 k.phi = jetPtr->phi();
-                                 k.id = true;
-                                 return k;
-                             });
-
-        genDijet.isValidDijet = CheckDijet(genDijet.lead.pt, genDijet.lead.eta, genDijet.subLead.pt, genDijet.subLead.eta, true, true);
-        if (genDijet.isValidDijet)
-        {
-            genDijet.deltaPhi = TMath::Abs(DeltaPhi(genDijet.lead.phi, genDijet.subLead.phi));
-            genDijet.xj = Asymmetry(genDijet.lead.pt, genDijet.subLead.pt);
-        }
-    }
-
-    fDijetWeight = CalculateDijetWeight(recoDijet, refDijet, genDijet);
-    // std::cout << "Event Weight : " << Event_Weight << std::endl;
+    fDijetWeight = CalculateDijetWeight(recoDijet, genDijet);
     if (fSystem == CollisionSystem::pPb && fUseMultiplicityWeight)
     {
-        Event_Weight *= MultiplicityWeight(static_cast<double>(event->multiplicity()));
-    }
-    // std::cout << "Event Weight * MultWeight : " << Event_Weight << std::endl;
-
-    // TODO : Please fix this nonsense of iMultiplicityBin
-    double iMultiplicityBin;
-    if (fMultiplicityType != 4)
-    {
-        iMultiplicityBin = static_cast<double>(event->multiplicity());
-    }
-    else if (fMultiplicityType == 4)
-    {
-        iMultiplicityBin = static_cast<double>(event->hiBinWithShift());
+        eventWeight *= MultiplicityWeight(static_cast<double>(event->multiplicity()));
     }
 
-    double iVertexZ = event->vz();
+    const EventMultiplicities mult = eventMultiplicities(event, eventWeight);
+    fillEventHistograms(event, eventWeight, mult);
 
-    if (fSystem == CollisionSystem::pPb)
-    {
-        iVertexZ = FlipVertexZ(iVertexZ);
-    }
-
-    int iRecoMult = event->multiplicity();
-    std::pair<int, float> iRecoCorrectedMult = RecoCorrectedMultiplicity(event, Event_Weight, iMultiplicityBin);
-    std::pair<int, int> iGenSubeMult = {0.0, 0.0};
+    processRecoJets(event, eventWeight, mult.selected, recoDijet, refDijet);
     if (fIsMC)
     {
-        iGenSubeMult = GenSubeMultiplicity(event, Event_Weight, iMultiplicityBin);
+        processGenJets(event, eventWeight, mult.selected, genDijet, recoDijet);
     }
 
-    double iMultiplicity;
-    iMultiplicity = (fMultiplicityType == 0)   ? static_cast<double>(iRecoMult)
-                    : (fMultiplicityType == 1) ? static_cast<double>(iGenSubeMult.first)
-                    : (fMultiplicityType == 2) ? static_cast<double>(iRecoCorrectedMult.second)
-                    : (fMultiplicityType == 3) ? static_cast<double>(fSystem == CollisionSystem::pPb || fSystem == CollisionSystem::pp
-                                                                         ? iGenSubeMult.first
-                                                                         : (fSystem == CollisionSystem::PbPb ? iGenSubeMult.second : 0))
-                    : (fMultiplicityType == 4) ? static_cast<double>(event->hiBinWithShift())
-                    : (fMultiplicityType == 5) ? static_cast<double>(event->hiHFPlus())
-                                               : 0;
+    fillEventActivityHistograms(event, eventWeight, mult, recoDijet);
 
+    // processRecoTracks(event, eventWeight, mult.selected);
     if (fIsMC)
     {
-        fHM->hPtHat->Fill(event->ptHat());
-        fHM->hPtHat_W->Fill(event->ptHat(), Event_Weight);
-    }
-
-    fHM->hHiBin->Fill(event->hiBinWithShift());
-    fHM->hHiBin_W->Fill(event->hiBinWithShift(), Event_Weight);
-    fHM->hHiHF_PF->Fill(event->hiHFPF());
-    fHM->hHiHF_PF_W->Fill(event->hiHFPF(), Event_Weight);
-
-    fHM->hRecoMultiplicity_W->Fill(iRecoMult, Event_Weight * fDijetWeight);
-    fHM->hCorrectedMultiplicity_W->Fill(iRecoCorrectedMult.second, Event_Weight * fDijetWeight);
-    if (fIsMC)
-    {
-        fHM->hGenMultiplicity_W->Fill(iGenSubeMult.first, Event_Weight * fDijetWeight);
-        fHM->hSubEventMultiplicity_W->Fill(iGenSubeMult.second, Event_Weight * fDijetWeight);
-    }
-
-    if (fMultiplicityRange[0] < iMultiplicity && iMultiplicity < fMultiplicityRange[1])
-    {
-        fHM->hSelectedMultiplicity_W->Fill(iMultiplicity, Event_Weight * fDijetWeight);
-    }
-
-    processRecoJets(event, Event_Weight, iMultiplicity, recoDijet, refDijet);
-
-    if (fIsMC)
-    {
-        processGenJets(event, Event_Weight, iMultiplicity, genDijet, recoDijet);
-    }
-
-    fHM->hVz->Fill(iVertexZ);
-    fHM->hVz_W->Fill(iVertexZ, Event_Weight * fDijetWeight);
-
-    double Multiplicities[7] = {static_cast<double>(iRecoMult),
-                                static_cast<double>(iGenSubeMult.first),
-                                static_cast<double>(iRecoCorrectedMult.first),
-                                static_cast<double>(iRecoCorrectedMult.second),
-                                static_cast<double>(iGenSubeMult.second),
-                                static_cast<double>(event->hiBinWithShift()),
-                                iMultiplicity};
-
-    fHM->hMultiplicities_W->Fill(Multiplicities, Event_Weight);
-    fHM->hHiHFPlusVsHiHFMinus->Fill(event->hiHFMinus(), event->hiHFPlus());
-    fHM->hHiHFPlusVsHiHFMinus_W->Fill(event->hiHFMinus(), event->hiHFPlus(), Event_Weight);
-    fHM->hHiHFPlusVsMultiplicity_W->Fill(iMultiplicity, event->hiHFPlus(), Event_Weight);
-    fHM->hHiHFMinusVsMultiplicity_W->Fill(iMultiplicity, event->hiHFMinus(), Event_Weight);
-    if (recoDijet.isValidDijet && recoDijet.deltaPhi > fDeltaPhi)
-    {
-        fHM->hMultiplicities_DiJet_W->Fill(Multiplicities, Event_Weight);
-        fHM->hHiHFPlusVsHiHFMinus_WithDijet_W->Fill(event->hiHFMinus(), event->hiHFPlus(), Event_Weight * HiHFWeight(event->hiHFPlus()));
-        fHM->hHiHFPlusVsMultiplicity_WithDijet_W->Fill(iRecoMult, event->hiHFPlus(), Event_Weight);
-        fHM->hHiHFMinusVsMultiplicity_WithDijet_W->Fill(iRecoMult, event->hiHFMinus(), Event_Weight);
-        if (fSystem == CollisionSystem::OO)
-        {
-            fHM->hHiBinVsMultiplicity_W->Fill(iRecoMult, event->hiBinWithShift());
-            fHM->hHiBinVsCorrectedMultiplicity_W->Fill(iRecoCorrectedMult.second, event->hiBinWithShift());
-
-            float impactPara = event->impactParameter();
-            fHM->hImpactParameter_W->Fill(impactPara, Event_Weight);
-            fHM->hImpactParameterVsHiBin_W->Fill(event->hiBinWithShift(), impactPara, Event_Weight);
-            fHM->hImpactParameterVsMultiplicity_W->Fill(iRecoMult, impactPara, Event_Weight);
-        }
-    }
-
-    // processRecoTracks(event, Event_Weight, iMultiplicity);
-    if (fIsMC)
-    {
-        // processGenTracks(event, Event_Weight, iMultiplicity);
+        // processGenTracks(event, eventWeight, mult.selected);
         if (fDoUnfolding)
         {
-            unfolding(event, Event_Weight, iMultiplicity, recoDijet, refDijet, genDijet);  // <--- Passed all 3 structs        }
+            unfolding(eventWeight, mult.selected, recoDijet, genDijet);
         }
     }
 }
 
-void DiJetAnalysis::processRecoJets(const Event* event, const double& event_Weight, const double& multiplicityBin, const DijetInfo& recoDijet, const DijetInfo& refDijet)
+void DiJetAnalysis::reportProgress()
+{
+    fEventCounter++;
+    if (fEventCounter < 50000) return;
+
+    fCycleCounter++;
+    std::cout << Form(
+                     "DiJetAnalysis::processEvent [INFO] Events processed: %d out of %i. "
+                     "Processed Sample fraction: %3.2f%%",
+                     fCycleCounter * 50000, fNEventsInSample, static_cast<double>(fCycleCounter * 50000) * 100. / fNEventsInSample)
+              << std::endl;
+    fEventCounter = {0};
+}
+
+DijetInfo DiJetAnalysis::findRecoDijet(const Event* event)
+{
+    DijetInfo dijet = FindDijet(event->recoJetCollection()->begin(), event->recoJetCollection()->end(),
+                                [&](const RecoJet& jet)
+                                {
+                                    JetKinematics k;
+                                    k.pt = jet.ptJECCorr();
+                                    k.eta = MoveToCMFrame(jet.eta());
+                                    k.phi = jet.phi();
+                                    k.id = jet.JetID();
+                                    k.flavor = jet.JetPartonFlavorForB();
+                                    if (fIsMC)
+                                    {
+                                        k.matchPt = jet.RefJetPt();
+                                    }
+                                    return k;
+                                });
+    selectDijet(dijet, true);
+    return dijet;
+}
+
+DijetInfo DiJetAnalysis::findRefDijet(const Event* event)
+{
+    DijetInfo dijet = FindDijet(event->recoJetCollection()->begin(), event->recoJetCollection()->end(),
+                                [&](const RecoJet& jet)
+                                {
+                                    JetKinematics k;
+                                    k.pt = jet.RefJetPt();
+                                    k.eta = MoveToCMFrame(jet.RefJetEta());
+                                    k.phi = jet.RefJetPhi();
+                                    k.id = true;
+                                    k.flavor = jet.JetPartonFlavorForB();
+                                    k.matchPt = jet.ptJECCorr();
+                                    return k;
+                                });
+    selectDijet(dijet, false);
+    return dijet;
+}
+
+DijetInfo DiJetAnalysis::findGenDijet(const Event* event)
+{
+    DijetInfo dijet = FindDijet(event->genJetCollection()->begin(), event->genJetCollection()->end(),
+                                [&](const GenJet& jet)
+                                {
+                                    JetKinematics k;
+                                    k.pt = jet.pt();
+                                    k.eta = MoveToCMFrame(jet.eta());
+                                    k.phi = jet.phi();
+                                    k.id = true;
+                                    return k;
+                                });
+    selectDijet(dijet, false);
+    return dijet;
+}
+
+void DiJetAnalysis::selectDijet(DijetInfo& dijet, const bool useJetID)
+{
+    const bool leadID = useJetID ? dijet.lead.id : true;
+    const bool subLeadID = useJetID ? dijet.subLead.id : true;
+    dijet.isValidDijet = CheckDijet(dijet.lead.pt, dijet.lead.eta, dijet.subLead.pt, dijet.subLead.eta, leadID, subLeadID);
+    if (dijet.isValidDijet)
+    {
+        dijet.deltaPhi = TMath::Abs(DeltaPhi(dijet.lead.phi, dijet.subLead.phi));
+        dijet.xj = Asymmetry(dijet.lead.pt, dijet.subLead.pt);
+    }
+}
+
+EventMultiplicities DiJetAnalysis::eventMultiplicities(const Event* event, const double eventWeight)
+{
+    // TODO : Please fix this nonsense of iMultiplicityBin
+    // The tracking-closure histograms are binned in the multiplicity of the event, or in centrality for type 4
+    const double closureBin = (fMultiplicityType == 4) ? static_cast<double>(event->hiBinWithShift()) : static_cast<double>(event->multiplicity());
+
+    EventMultiplicities mult;
+    mult.reco = event->multiplicity();
+    std::tie(mult.recoInRange, mult.corrected) = RecoCorrectedMultiplicity(event, eventWeight, closureBin);
+    if (fIsMC)
+    {
+        std::tie(mult.gen, mult.sube) = GenSubeMultiplicity(event, eventWeight, closureBin);
+    }
+    mult.selected = selectedMultiplicity(event, mult);
+    return mult;
+}
+
+double DiJetAnalysis::selectedMultiplicity(const Event* event, const EventMultiplicities& mult) const
+{
+    switch (fMultiplicityType)
+    {
+        case 0:
+            return mult.reco;
+        case 1:
+            return mult.gen;
+        case 2:
+            return mult.corrected;
+        case 3:  // generated: all charged particles in pp and pPb, those of the underlying event in PbPb, 0 in OO
+            return (fSystem == CollisionSystem::pPb || fSystem == CollisionSystem::pp) ? mult.gen : (fSystem == CollisionSystem::PbPb ? mult.sube : 0);
+        case 4:
+            return event->hiBinWithShift();
+        case 5:
+            return event->hiHFPlus();
+        default:
+            return 0;
+    }
+}
+
+void DiJetAnalysis::fillEventHistograms(const Event* event, const double eventWeight, const EventMultiplicities& mult)
+{
+    if (fIsMC)
+    {
+        fHM->hPtHat->Fill(event->ptHat());
+        fHM->hPtHat_W->Fill(event->ptHat(), eventWeight);
+    }
+
+    fHM->hHiBin->Fill(event->hiBinWithShift());
+    fHM->hHiBin_W->Fill(event->hiBinWithShift(), eventWeight);
+    fHM->hHiHF_PF->Fill(event->hiHFPF());
+    fHM->hHiHF_PF_W->Fill(event->hiHFPF(), eventWeight);
+
+    fHM->hRecoMultiplicity_W->Fill(mult.reco, eventWeight * fDijetWeight);
+    fHM->hCorrectedMultiplicity_W->Fill(mult.corrected, eventWeight * fDijetWeight);
+    if (fIsMC)
+    {
+        fHM->hGenMultiplicity_W->Fill(mult.gen, eventWeight * fDijetWeight);
+        fHM->hSubEventMultiplicity_W->Fill(mult.sube, eventWeight * fDijetWeight);
+    }
+
+    if (fMultiplicityRange[0] < mult.selected && mult.selected < fMultiplicityRange[1])
+    {
+        fHM->hSelectedMultiplicity_W->Fill(mult.selected, eventWeight * fDijetWeight);
+    }
+}
+
+void DiJetAnalysis::fillEventActivityHistograms(const Event* event, const double eventWeight, const EventMultiplicities& mult, const DijetInfo& recoDijet)
+{
+    double iVertexZ = event->vz();
+    if (fSystem == CollisionSystem::pPb)
+    {
+        iVertexZ = FlipVertexZ(iVertexZ);
+    }
+    fHM->hVz->Fill(iVertexZ);
+    fHM->hVz_W->Fill(iVertexZ, eventWeight * fDijetWeight);
+
+    double Multiplicities[7] = {static_cast<double>(mult.reco),
+                                static_cast<double>(mult.gen),
+                                static_cast<double>(mult.recoInRange),
+                                static_cast<double>(mult.corrected),
+                                static_cast<double>(mult.sube),
+                                static_cast<double>(event->hiBinWithShift()),
+                                mult.selected};
+
+    fHM->hMultiplicities_W->Fill(Multiplicities, eventWeight);
+    fHM->hHiHFPlusVsHiHFMinus->Fill(event->hiHFMinus(), event->hiHFPlus());
+    fHM->hHiHFPlusVsHiHFMinus_W->Fill(event->hiHFMinus(), event->hiHFPlus(), eventWeight);
+    fHM->hHiHFPlusVsMultiplicity_W->Fill(mult.selected, event->hiHFPlus(), eventWeight);
+    fHM->hHiHFMinusVsMultiplicity_W->Fill(mult.selected, event->hiHFMinus(), eventWeight);
+    if (!isBackToBack(recoDijet)) return;
+
+    fHM->hMultiplicities_DiJet_W->Fill(Multiplicities, eventWeight);
+    fHM->hHiHFPlusVsHiHFMinus_WithDijet_W->Fill(event->hiHFMinus(), event->hiHFPlus(), eventWeight * HiHFWeight(event->hiHFPlus()));
+    fHM->hHiHFPlusVsMultiplicity_WithDijet_W->Fill(mult.reco, event->hiHFPlus(), eventWeight);
+    fHM->hHiHFMinusVsMultiplicity_WithDijet_W->Fill(mult.reco, event->hiHFMinus(), eventWeight);
+    if (fSystem == CollisionSystem::OO)
+    {
+        fHM->hHiBinVsMultiplicity_W->Fill(mult.reco, event->hiBinWithShift());
+        fHM->hHiBinVsCorrectedMultiplicity_W->Fill(mult.corrected, event->hiBinWithShift());
+
+        float impactPara = event->impactParameter();
+        fHM->hImpactParameter_W->Fill(impactPara, eventWeight);
+        fHM->hImpactParameterVsHiBin_W->Fill(event->hiBinWithShift(), impactPara, eventWeight);
+        fHM->hImpactParameterVsMultiplicity_W->Fill(mult.reco, impactPara, eventWeight);
+    }
+}
+
+template <class TrackCollection>
+int DiJetAnalysis::tracksInJet(const float jetEta, const float jetPhi, const TrackCollection& tracks)
+{
+    int iInJetMult = 0;
+    for (const auto& track : tracks)
+    {
+        float trackEta = track.TrkEta();
+        float trackPhi = track.TrkPhi();
+
+        float dR = std::sqrt(std::pow(jetEta - trackEta, 2) + std::pow(DeltaPhi(jetPhi, trackPhi), 2));
+
+        if (dR <= 0.4)
+        {
+            iInJetMult++;
+        }
+    }
+    return iInJetMult;
+}
+
+void DiJetAnalysis::processRecoJets(const Event* event, const double& eventWeight, const double& multiplicityBin, const DijetInfo& recoDijet, const DijetInfo& refDijet)
 {
     if (event->recoJetCollection()->empty())
     {
@@ -1205,277 +1137,242 @@ void DiJetAnalysis::processRecoJets(const Event* event, const double& event_Weig
         }
         return;
     }
-    if (fVerbose)
+    if (fVerbose) printBanner("RecoJets");
+
+    for (const RecoJet& jet : *event->recoJetCollection())
     {
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "================Processing RecoJets==================" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
+        fillRecoJet(event, jet, eventWeight, multiplicityBin);
     }
 
-    TrackIterator recoTrackIterator;
-
-    for (auto recoJetIterator = event->recoJetCollection()->begin(); recoJetIterator != event->recoJetCollection()->end(); recoJetIterator++)
-    {
-        float jetPt = (*recoJetIterator)->ptJECCorr();
-        float jetEta = (*recoJetIterator)->eta();
-        float jetPhi = (*recoJetIterator)->phi();
-        bool jetID = (*recoJetIterator)->JetID();
-        float rawPt = (*recoJetIterator)->pt();
-        double jetFlavor = (*recoJetIterator)->JetPartonFlavorForB();
-
-        float refPt;
-        float refEta;
-        float refPhi;
-        if (fIsMC)
-        {
-            refPt = (*recoJetIterator)->RefJetPt();
-            refEta = (*recoJetIterator)->RefJetEta();
-            refPhi = (*recoJetIterator)->RefJetPhi();
-
-            // std::cout << Form("Raw Pt: %f, Jet Pt: %f, Jet Eta: %f, Jet Phi: %f", rawPt, jetPt,
-            // jetEta, jetPhi) << std::endl;
-
-            if (TMath::Abs(refEta) < 2.0 && refPt > 15)
-            {
-                // std::cout << Form("Ref Pt: %f, Ref Eta: %f, Ref Phi: %f", refPt, refEta, refPhi) <<
-                // std::endl;
-
-                fHM->hRecoJES_W->Fill(jetPt / refPt, jetPt, multiplicityBin, event_Weight);
-                fHM->hRefJES_W->Fill(jetPt / refPt, refPt, multiplicityBin, event_Weight);
-                if (refPt > 20.0)
-                {
-                    fHM->hRecoJES_Eta_W->Fill(jetPt / refPt, jetEta, multiplicityBin, event_Weight);
-                    fHM->hRefJES_Eta_W->Fill(jetPt / refPt, refEta, multiplicityBin, event_Weight);
-                    if (refPt > 100)
-                    {
-                        fHM->hRecoJES_Eta_Pt100_W->Fill(jetPt / refPt, jetEta, multiplicityBin, event_Weight);
-                        fHM->hRefJES_Eta_Pt100_W->Fill(jetPt / refPt, refEta, multiplicityBin, event_Weight);
-                    }
-                    if (refPt > 120)
-                    {
-                        fHM->hRefJES_Eta_Pt120_W->Fill(jetPt / refPt, refEta, multiplicityBin, event_Weight);
-                        fHM->hRecoJES_Eta_Pt120_W->Fill(jetPt / refPt, jetEta, multiplicityBin, event_Weight);
-                    }
-                }
-            }
-            if (TMath::Abs(refEta) < 3.0 && refPt > 30)
-            {
-                double JetFractions[5] = {refPt, refEta, refPhi, static_cast<double>(TMath::Abs((*recoJetIterator)->JetPartonFlavorForB())), multiplicityBin};
-                fHM->hJetFlavorFractions_W->Fill(JetFractions, event_Weight);
-            }
-        }
-        if (fDoInJetMult && jetPt > fSubLeadJetPtLow)
-        {
-            int iInJetMult = 0;
-            for (recoTrackIterator = event->trackCollection()->begin(); recoTrackIterator != event->trackCollection()->end(); recoTrackIterator++)
-            {
-                float trackPt = (*recoTrackIterator)->TrkPt();
-                float trackEta = (*recoTrackIterator)->TrkEta();
-                float trackPhi = (*recoTrackIterator)->TrkPhi();
-
-                float dR = std::sqrt(std::pow(jetEta - trackEta, 2) + std::pow(DeltaPhi(jetPhi, trackPhi), 2));
-
-                if (dR <= 0.4)
-                {
-                    iInJetMult++;
-                }
-            }
-            fHM->hInJetMultiplicity_W->Fill(iInJetMult, event->multiplicity(), event_Weight);
-        }
-
-        float jetEtaCM = MoveToCMFrame(jetEta);
-        // double jetFlavor = GetJetFlavor((*recoJetIterator)->JetPartonFlavorForB());
-
-        double JetQuantities[5] = {jetPt, jetEtaCM, jetPhi, jetFlavor, multiplicityBin};
-        double JetQuantitiesLab[5] = {jetPt, jetEta, jetPhi, jetFlavor, multiplicityBin};
-        double UnCorrJetQuantities[5] = {rawPt, jetEta, jetPhi, jetFlavor, multiplicityBin};
-
-        fHM->hInclusiveRecoJetsCMFrame->Fill(JetQuantities);
-        fHM->hInclusiveRecoJetsCMFrame_W->Fill(JetQuantities, event_Weight);
-        if (jetPt > fInclusiveCorrectedJetPtMin && jetEtaCM < fInclusiveJetEtaRange[1] && jetEtaCM > fInclusiveJetEtaRange[0])
-        {
-            fHM->hSelectedInclusiveRecoJetsMidRapidity_W->Fill(JetQuantities, event_Weight);
-        }
-
-        fHM->hInclusiveUncorrectedRecoJets->Fill(UnCorrJetQuantities);
-        fHM->hInclusiveUncorrectedRecoJets_W->Fill(UnCorrJetQuantities, event_Weight);
-        fHM->hInclusiveUnCorrectedRecoPtVsEtaCMFrame_W->Fill(jetEtaCM, rawPt, event_Weight);
-        fHM->hInclusiveRecoJetPtVsEtaCMFrame_W->Fill(jetEtaCM, jetPt, event_Weight);
-        if (fSystem == CollisionSystem::pPb)
-        {
-            fHM->hInclusiveRecoJetsLabFrame->Fill(JetQuantitiesLab);
-            fHM->hInclusiveRecoJetsLabFrame_W->Fill(JetQuantitiesLab, event_Weight);
-            fHM->hInclusiveUnCorrectedRecoPtVsEtaLabFrame_W->Fill(jetEta, rawPt, event_Weight);
-            fHM->hInclusiveRecoJetPtVsEtaLabFrame_W->Fill(jetEta, jetPt, event_Weight);
-        }
-
-        if (fIsMC)
-        {
-            double RefJetQuantities[5] = {refPt, MoveToCMFrame(refEta), refPhi, jetFlavor, multiplicityBin};
-            double RefJetQuantitiesLab[5] = {refPt, MoveToLabFrame(refEta), refPhi, jetFlavor, multiplicityBin};
-
-            fHM->hInclusiveRefJetsCMFrame->Fill(RefJetQuantities);
-            fHM->hInclusiveRefJetsCMFrame_W->Fill(RefJetQuantities, event_Weight);
-            if (fSystem == CollisionSystem::pPb)
-            {
-                fHM->hInclusiveRefJetsLabFrame->Fill(RefJetQuantitiesLab);
-                fHM->hInclusiveRefJetsLabFrame_W->Fill(RefJetQuantitiesLab, event_Weight);
-            }
-            if (refPt > fInclusiveCorrectedJetPtMin && refEta < fInclusiveJetEtaRange[1] && refEta > fInclusiveJetEtaRange[0])
-            {
-                fHM->hSelectedInclusiveRefJetsMidRapidity_W->Fill(RefJetQuantities, event_Weight);
-            }
-        }
-    }
-
-    bool recoDijetPass = recoDijet.isValidDijet && recoDijet.deltaPhi > fDeltaPhi;
-    if (recoDijet.lead.pt > fLeadJetPtLow && recoDijet.subLead.pt > fSubLeadJetPtLow)
-    {
-        double LeadSLeadJets[8] = {recoDijet.lead.pt,     recoDijet.lead.eta,    recoDijet.lead.phi, recoDijet.subLead.pt,
-                                   recoDijet.subLead.eta, recoDijet.subLead.phi, multiplicityBin,    event->ptHat()};
-        fHM->hLeadSubLeadJets->Fill(LeadSLeadJets);
-        fHM->hLeadSubLeadJets_W->Fill(LeadSLeadJets, event_Weight);
-    }
-
-    double LeadSLeadJetsPtHat[8] = {recoDijet.lead.pt,     recoDijet.lead.eta,    recoDijet.lead.phi, recoDijet.subLead.pt,
-                                    recoDijet.subLead.eta, recoDijet.subLead.phi, multiplicityBin,    event->ptHat()};
-    fHM->hLeadSubLeadJetsPtHat_W->Fill(LeadSLeadJetsPtHat, event_Weight);
-    if (recoDijet.isValidDijet)
-    {
-        double LeadSLeadJetsMidRapidity[8] = {recoDijet.lead.pt,     recoDijet.lead.eta,    recoDijet.lead.phi, recoDijet.subLead.pt,
-                                              recoDijet.subLead.eta, recoDijet.subLead.phi, multiplicityBin,    event->ptHat()};
-        fHM->hLeadSubLeadJets_MidRapidity_W->Fill(LeadSLeadJetsMidRapidity, event_Weight);
-        fHM->hDeltaPhi_W->Fill(recoDijet.deltaPhi, event_Weight);
-
-        double QuenchingQuantities[6] = {recoDijet.xj, recoDijet.deltaPhi, recoDijet.lead.pt, recoDijet.subLead.pt, multiplicityBin, event->ptHat()};
-        fHM->hRecoQuenching_W->Fill(QuenchingQuantities, event_Weight);
-
-        if (recoDijetPass)
-        {
-            // std::cout << "Ref Lead : " << leadRefPt << " Ref SLead : " << subLeadRefPt << std::endl;
-            // std::cout << "Ref Matched Lead : " << leadMatchedJetPt << " Ref Matched SLead : " << subLeadMatchedJetPt << std::endl;
-            // std::cout << " Lead Jet Pt : " << leadJetPt << " SubLead Jet Pt: " << subLeadJetPt << std::endl;
-            // std::cout << "Lead Jet Eta : " << leadJetEtaCM << " SubLead Jet Eta : " << subLeadJetEtaCM << std::endl;
-            // std::cout << "Xj : " << Xj << " Delta Phi : " << deltaPhi << std::endl;
-            // std::cout << "Event Number : " << event->eventNumber() << std::endl;
-            // std::cout << "Event Number : " << event->eventNumber() << std::endl;
-            // std::cout << "Xj : " << Xj << " Delta Phi : " << deltaPhi << std::endl;
-            // std::cout << "Lead Jet Pt: " << leadJetPt << " SubLead Jet Pt: " << subLeadJetPt << std::endl;
-            // std::cout << "Lead Jet Eta: " << leadJetEtaCM << " SubLead Jet Eta: " << subLeadJetEtaCM << std::endl;
-            // std::cout << "Lead Jet Phi: " << leadJetPhi << "SubLead Jet Phi : " << subLeadJetPhi << std::endl;
-            // std::cout << std::endl;
-            // std::cout << multiplicityBin << std::endl;
-            double jetPt = (fUseAveragePt) ? averagePt(recoDijet.lead.pt, recoDijet.subLead.pt) : recoDijet.lead.pt;
-            double leadPtWeight = jetPtWeight(recoDijet.lead.pt);
-            fHM->hDeltaPhi_WithDiJet_W->Fill(recoDijet.deltaPhi, event_Weight);
-            fHM->hMultVsXj_W->Fill(recoDijet.xj, multiplicityBin, jetPt, event_Weight * leadPtWeight);
-            fHM->hMultVsXj_DiJetW->Fill(recoDijet.xj, multiplicityBin, jetPt, event_Weight * fDijetWeight);
-            fHM->hMultVsXj_HiHFW->Fill(recoDijet.xj, multiplicityBin, event_Weight * HiHFWeight(event->hiHFPlus()));
-            fHM->hHiHFVsXj_W->Fill(recoDijet.xj, event->hiHFPlus(), event_Weight);
-            fHM->hHiHFVsXj_HiHFW->Fill(recoDijet.xj, event->hiHFPlus(), event_Weight * HiHFWeight(event->hiHFPlus()));
-            fHM->hAverageRecoPt_W->Fill(averagePt(recoDijet.lead.pt, recoDijet.subLead.pt), event_Weight);
-            double LeadSLeadJetsWithDijet[8] = {recoDijet.lead.pt,     recoDijet.lead.eta,    recoDijet.lead.phi, recoDijet.subLead.pt,
-                                                recoDijet.subLead.eta, recoDijet.subLead.phi, multiplicityBin,    event->ptHat()};
-            fHM->hLeadSubLeadJets_WithDijet_W->Fill(LeadSLeadJetsWithDijet, event_Weight * leadPtWeight);
-            fHM->hLeadSubLeadJets_WithDijet_DiJetW->Fill(LeadSLeadJetsWithDijet, event_Weight * fDijetWeight);
-
-            fHM->hLeadPtvsSubLeadPt_PtHatW->Fill(recoDijet.subLead.pt, recoDijet.lead.pt, event_Weight);
-            fHM->hLeadPtvsSubLeadPt_DiJetW->Fill(recoDijet.subLead.pt, recoDijet.lead.pt, event_Weight * fDijetWeight);
-            fHM->hVzWithDijet_W->Fill(event->vz(), event_Weight);
-
-            double QuenchingQuantitiesWithDijet[5] = {recoDijet.xj, recoDijet.lead.pt, recoDijet.subLead.pt, multiplicityBin, event->ptHat()};
-            fHM->hRecoQuenching_WithDijet_W->Fill(QuenchingQuantitiesWithDijet, event_Weight);
-            fHM->hNDijetEvent->Fill(1);
-            fHM->hLeadPtVsHiHFPlus_WithDijet_W->Fill(event->hiHFPlus(), recoDijet.lead.pt, event_Weight);
-            if (fIsMC)
-            {
-                fHM->hLeadPtVsRecoXj_W->Fill(recoDijet.xj, recoDijet.lead.pt, event_Weight);
-                double matchedRefXj = Asymmetry(recoDijet.lead.matchPt, recoDijet.subLead.matchPt);
-                fHM->hMultVsUnflippedMatchedRefXj_W->Fill(matchedRefXj, multiplicityBin, recoDijet.lead.matchPt, event_Weight);
-                fHM->hMultVsUnflippedMatchedRefXj_DiJetW->Fill(matchedRefXj, multiplicityBin, recoDijet.lead.matchPt, event_Weight * fDijetWeight);
-                double maxMatchedPt = recoDijet.lead.matchPt;
-                double minMatchedPt = recoDijet.subLead.matchPt;
-                if (matchedRefXj > 1.0)
-                {
-                    matchedRefXj = 1.0 / matchedRefXj;
-                    maxMatchedPt = recoDijet.subLead.matchPt;
-                    minMatchedPt = recoDijet.lead.matchPt;
-                }
-
-                fHM->hMultVsMatchedRefXj_W->Fill(matchedRefXj, multiplicityBin, maxMatchedPt, event_Weight);
-                fHM->hMultVsMatchedRefXj_DiJetW->Fill(matchedRefXj, multiplicityBin, maxMatchedPt, event_Weight * fDijetWeight);
-                fHM->hRefLeadPtVsRefSubLeadPtMatched_PtHatW->Fill(minMatchedPt, maxMatchedPt, event_Weight);
-                fHM->hRefLeadPtVsRefSubLeadPtMatched_DiJetW->Fill(minMatchedPt, maxMatchedPt, event_Weight * fDijetWeight);
-                fHM->hLeadPtVsRefXj_W->Fill(matchedRefXj, maxMatchedPt, event_Weight);
-            }
-
-            int recoFlatBin = getFlattenedIndex(recoDijet.xj, recoDijet.lead.pt, fXjBins, fPtBins);
-            if (recoFlatBin != -1)
-            {
-                fHM->hTotalRecoFlat_W->Fill(recoFlatBin, multiplicityBin, event_Weight);
-                fHM->hTotalRecoFlatHiHF_W->Fill(recoFlatBin, event->hiHFPlus(), event_Weight);
-            }
-        }
-        if (fIsMC)
-        {
-            if (recoDijet.lead.flavor == 0)
-            {
-                recoDijetPass = false;
-            }
-            else if (recoDijet.subLead.flavor == 0)
-            {
-                recoDijetPass = false;
-            }
-        }
-    }
-
-    bool refDijetPass = refDijet.isValidDijet && refDijet.deltaPhi > fDeltaPhi;
+    fillRecoDijet(event, recoDijet, eventWeight, multiplicityBin);
     if (fIsMC)
     {
-        double LeadSLeadRefJets[8] = {refDijet.lead.pt,     refDijet.lead.eta,    refDijet.lead.phi, refDijet.subLead.pt,
-                                      refDijet.subLead.eta, refDijet.subLead.phi, multiplicityBin,   event->ptHat()};
-        fHM->hRefLeadRefSubLeadJets->Fill(LeadSLeadRefJets);
-        fHM->hRefLeadRefSubLeadJets_W->Fill(LeadSLeadRefJets, event_Weight);
-
-        if (refDijet.isValidDijet)
-        {
-            fHM->hRefLeadRefSubLeadJets_MidRapidity_W->Fill(LeadSLeadRefJets, event_Weight);
-            fHM->hRefDeltaPhi_W->Fill(refDijet.deltaPhi, event_Weight);
-
-            // std::cout << "RefXj : " << refXj << " refDeltaPhi : " << refDeltaPhi << std::endl;
-            // std::cout << Form("Ref Lead Pt : %f, Ref SubLead Pt : %f, Ref Lead Eta : %f, Ref SubLead Eta : %f", leadRefPt, subLeadRefPt, leadRefJetEtaCM,
-            // subleadRefEtaCM)
-            //           << std::endl;
-            // std::cout << Form("Ref Lead Phi : %f, Ref SubLead Phi : %f, Ref DeltaPhi : %f", leadRefPhi, subLeadRefPhi, refDeltaPhi) << std::endl;
-
-            if (refDijetPass)
-            {
-                fHM->hRefDeltaPhi_WithDiJet_W->Fill(refDijet.deltaPhi, event_Weight);
-                fHM->hRefLeadRefSubLeadJets_WithDijet_W->Fill(LeadSLeadRefJets, event_Weight);
-                fHM->hRefLeadRefSubLeadJets_WithDijet_DiJetW->Fill(LeadSLeadRefJets, event_Weight * fDijetWeight);
-
-                fHM->hRefLeadPtvsRefSubLeadPt_PtHatW->Fill(refDijet.subLead.pt, refDijet.lead.pt, event_Weight);
-                fHM->hRefLeadPtvsRefSubLeadPt_DiJetW->Fill(refDijet.subLead.pt, refDijet.lead.pt, event_Weight * fDijetWeight);
-
-                double matchedRecoXj = Asymmetry(refDijet.lead.matchPt, refDijet.subLead.matchPt);
-                fHM->hMultVsUnflippedMatchedRecoXj_W->Fill(matchedRecoXj, multiplicityBin, refDijet.lead.matchPt, event_Weight);
-                double maxMatchedRecoPt = refDijet.lead.matchPt;
-                if (matchedRecoXj > 1.0)
-                {
-                    matchedRecoXj = 1.0 / matchedRecoXj;
-                    maxMatchedRecoPt = refDijet.subLead.matchPt;
-                }
-                fHM->hMultVsMatchedRecoXj_W->Fill(matchedRecoXj, multiplicityBin, maxMatchedRecoPt, event_Weight);
-                fHM->hMultVsRefXj_W->Fill(refDijet.xj, multiplicityBin, refDijet.lead.pt, event_Weight);
-                fHM->hMultVsRefXj_DiJetW->Fill(refDijet.xj, multiplicityBin, refDijet.lead.pt, event_Weight * fDijetWeight);
-            }
-        }
+        fillRefDijet(event, refDijet, eventWeight, multiplicityBin);
     }
 }
 
-void DiJetAnalysis::processGenJets(const Event* event, const double& event_Weight, const double& multiplicityBin, const DijetInfo& genDijet, const DijetInfo& recoDijet)
+void DiJetAnalysis::fillRecoJet(const Event* event, const RecoJet& jet, const double eventWeight, const double multiplicityBin)
+{
+    float jetPt = jet.ptJECCorr();
+    float jetEta = jet.eta();
+    float jetPhi = jet.phi();
+    float rawPt = jet.pt();
+    double jetFlavor = jet.JetPartonFlavorForB();
+
+    if (fIsMC)
+    {
+        fillJetEnergyScale(jet, eventWeight, multiplicityBin);
+    }
+    if (fDoInJetMult && jetPt > fSubLeadJetPtLow)
+    {
+        fHM->hInJetMultiplicity_W->Fill(tracksInJet(jetEta, jetPhi, *event->trackCollection()), event->multiplicity(), eventWeight);
+    }
+
+    float jetEtaCM = MoveToCMFrame(jetEta);
+    // double jetFlavor = GetJetFlavor(jet.JetPartonFlavorForB());
+
+    double JetQuantities[5] = {jetPt, jetEtaCM, jetPhi, jetFlavor, multiplicityBin};
+    double JetQuantitiesLab[5] = {jetPt, jetEta, jetPhi, jetFlavor, multiplicityBin};
+    double UnCorrJetQuantities[5] = {rawPt, jetEta, jetPhi, jetFlavor, multiplicityBin};
+
+    fHM->hInclusiveRecoJetsCMFrame->Fill(JetQuantities);
+    fHM->hInclusiveRecoJetsCMFrame_W->Fill(JetQuantities, eventWeight);
+    if (jetPt > fInclusiveCorrectedJetPtMin && jetEtaCM < fInclusiveJetEtaRange[1] && jetEtaCM > fInclusiveJetEtaRange[0])
+    {
+        fHM->hSelectedInclusiveRecoJetsMidRapidity_W->Fill(JetQuantities, eventWeight);
+    }
+
+    fHM->hInclusiveUncorrectedRecoJets->Fill(UnCorrJetQuantities);
+    fHM->hInclusiveUncorrectedRecoJets_W->Fill(UnCorrJetQuantities, eventWeight);
+    fHM->hInclusiveUnCorrectedRecoPtVsEtaCMFrame_W->Fill(jetEtaCM, rawPt, eventWeight);
+    fHM->hInclusiveRecoJetPtVsEtaCMFrame_W->Fill(jetEtaCM, jetPt, eventWeight);
+    if (fSystem == CollisionSystem::pPb)
+    {
+        fHM->hInclusiveRecoJetsLabFrame->Fill(JetQuantitiesLab);
+        fHM->hInclusiveRecoJetsLabFrame_W->Fill(JetQuantitiesLab, eventWeight);
+        fHM->hInclusiveUnCorrectedRecoPtVsEtaLabFrame_W->Fill(jetEta, rawPt, eventWeight);
+        fHM->hInclusiveRecoJetPtVsEtaLabFrame_W->Fill(jetEta, jetPt, eventWeight);
+    }
+
+    if (fIsMC)
+    {
+        fillRefJet(jet, jetFlavor, eventWeight, multiplicityBin);
+    }
+}
+
+void DiJetAnalysis::fillJetEnergyScale(const RecoJet& jet, const double eventWeight, const double multiplicityBin)
+{
+    float jetPt = jet.ptJECCorr();
+    float jetEta = jet.eta();
+    float refPt = jet.RefJetPt();
+    float refEta = jet.RefJetEta();
+    float refPhi = jet.RefJetPhi();
+
+    if (TMath::Abs(refEta) < 2.0 && refPt > 15)
+    {
+        fHM->hRecoJES_W->Fill(jetPt / refPt, jetPt, multiplicityBin, eventWeight);
+        fHM->hRefJES_W->Fill(jetPt / refPt, refPt, multiplicityBin, eventWeight);
+        if (refPt > 20.0)
+        {
+            fHM->hRecoJES_Eta_W->Fill(jetPt / refPt, jetEta, multiplicityBin, eventWeight);
+            fHM->hRefJES_Eta_W->Fill(jetPt / refPt, refEta, multiplicityBin, eventWeight);
+            if (refPt > 100)
+            {
+                fHM->hRecoJES_Eta_Pt100_W->Fill(jetPt / refPt, jetEta, multiplicityBin, eventWeight);
+                fHM->hRefJES_Eta_Pt100_W->Fill(jetPt / refPt, refEta, multiplicityBin, eventWeight);
+            }
+            if (refPt > 120)
+            {
+                fHM->hRefJES_Eta_Pt120_W->Fill(jetPt / refPt, refEta, multiplicityBin, eventWeight);
+                fHM->hRecoJES_Eta_Pt120_W->Fill(jetPt / refPt, jetEta, multiplicityBin, eventWeight);
+            }
+        }
+    }
+    if (TMath::Abs(refEta) < 3.0 && refPt > 30)
+    {
+        double JetFractions[5] = {refPt, refEta, refPhi, static_cast<double>(TMath::Abs(jet.JetPartonFlavorForB())), multiplicityBin};
+        fHM->hJetFlavorFractions_W->Fill(JetFractions, eventWeight);
+    }
+}
+
+void DiJetAnalysis::fillRefJet(const RecoJet& jet, const double jetFlavor, const double eventWeight, const double multiplicityBin)
+{
+    float refPt = jet.RefJetPt();
+    float refEta = jet.RefJetEta();
+    float refPhi = jet.RefJetPhi();
+    // refEta is the eta of the gen jet with pT == refpt (no refeta branch needed); -999 when that gen jet
+    // was not stored (refpt below the forest's gen-jet threshold), which fails every eta cut below
+    float refEtaCM = MoveToCMFrame(refEta);
+
+    double RefJetQuantities[5] = {refPt, refEtaCM, refPhi, jetFlavor, multiplicityBin};
+    double RefJetQuantitiesLab[5] = {refPt, MoveToLabFrame(refEta), refPhi, jetFlavor, multiplicityBin};
+
+    fHM->hInclusiveRefJetsCMFrame->Fill(RefJetQuantities);
+    fHM->hInclusiveRefJetsCMFrame_W->Fill(RefJetQuantities, eventWeight);
+    if (fSystem == CollisionSystem::pPb)
+    {
+        fHM->hInclusiveRefJetsLabFrame->Fill(RefJetQuantitiesLab);
+        fHM->hInclusiveRefJetsLabFrame_W->Fill(RefJetQuantitiesLab, eventWeight);
+    }
+    if (refPt > fInclusiveCorrectedJetPtMin && refEtaCM < fInclusiveJetEtaRange[1] && refEtaCM > fInclusiveJetEtaRange[0])
+    {
+        fHM->hSelectedInclusiveRefJetsMidRapidity_W->Fill(RefJetQuantities, eventWeight);
+    }
+}
+
+void DiJetAnalysis::fillRecoDijet(const Event* event, const DijetInfo& recoDijet, const double eventWeight, const double multiplicityBin)
+{
+    const auto axes = dijetAxes(recoDijet, multiplicityBin, event->ptHat());
+    if (recoDijet.lead.pt > fLeadJetPtLow && recoDijet.subLead.pt > fSubLeadJetPtLow)
+    {
+        fHM->hLeadSubLeadJets->Fill(axes.data());
+        fHM->hLeadSubLeadJets_W->Fill(axes.data(), eventWeight);
+    }
+    fHM->hLeadSubLeadJetsPtHat_W->Fill(axes.data(), eventWeight);
+    if (!recoDijet.isValidDijet) return;
+
+    fHM->hLeadSubLeadJets_MidRapidity_W->Fill(axes.data(), eventWeight);
+    fHM->hDeltaPhi_W->Fill(recoDijet.deltaPhi, eventWeight);
+
+    double QuenchingQuantities[6] = {recoDijet.xj, recoDijet.deltaPhi, recoDijet.lead.pt, recoDijet.subLead.pt, multiplicityBin, event->ptHat()};
+    fHM->hRecoQuenching_W->Fill(QuenchingQuantities, eventWeight);
+
+    if (isBackToBack(recoDijet))
+    {
+        fillBackToBackRecoDijet(event, recoDijet, eventWeight, multiplicityBin);
+    }
+}
+
+void DiJetAnalysis::fillBackToBackRecoDijet(const Event* event, const DijetInfo& recoDijet, const double eventWeight, const double multiplicityBin)
+{
+    double jetPt = (fUseAveragePt) ? averagePt(recoDijet.lead.pt, recoDijet.subLead.pt) : recoDijet.lead.pt;
+    double leadPtWeight = jetPtWeight(recoDijet.lead.pt);
+    fHM->hDeltaPhi_WithDiJet_W->Fill(recoDijet.deltaPhi, eventWeight);
+    fHM->hMultVsXj_W->Fill(recoDijet.xj, multiplicityBin, jetPt, eventWeight * leadPtWeight);
+    fHM->hMultVsXj_DiJetW->Fill(recoDijet.xj, multiplicityBin, jetPt, eventWeight * fDijetWeight);
+    fHM->hMultVsXj_HiHFW->Fill(recoDijet.xj, multiplicityBin, eventWeight * HiHFWeight(event->hiHFPlus()));
+    fHM->hHiHFVsXj_W->Fill(recoDijet.xj, event->hiHFPlus(), eventWeight);
+    fHM->hHiHFVsXj_HiHFW->Fill(recoDijet.xj, event->hiHFPlus(), eventWeight * HiHFWeight(event->hiHFPlus()));
+    fHM->hAverageRecoPt_W->Fill(averagePt(recoDijet.lead.pt, recoDijet.subLead.pt), eventWeight);
+    const auto axes = dijetAxes(recoDijet, multiplicityBin, event->ptHat());
+    fHM->hLeadSubLeadJets_WithDijet_W->Fill(axes.data(), eventWeight * leadPtWeight);
+    fHM->hLeadSubLeadJets_WithDijet_DiJetW->Fill(axes.data(), eventWeight * fDijetWeight);
+
+    fHM->hLeadPtvsSubLeadPt_PtHatW->Fill(recoDijet.subLead.pt, recoDijet.lead.pt, eventWeight);
+    fHM->hLeadPtvsSubLeadPt_DiJetW->Fill(recoDijet.subLead.pt, recoDijet.lead.pt, eventWeight * fDijetWeight);
+    fHM->hVzWithDijet_W->Fill(event->vz(), eventWeight);
+
+    double QuenchingQuantitiesWithDijet[5] = {recoDijet.xj, recoDijet.lead.pt, recoDijet.subLead.pt, multiplicityBin, event->ptHat()};
+    fHM->hRecoQuenching_WithDijet_W->Fill(QuenchingQuantitiesWithDijet, eventWeight);
+    fHM->hNDijetEvent->Fill(1);
+    fHM->hLeadPtVsHiHFPlus_WithDijet_W->Fill(event->hiHFPlus(), recoDijet.lead.pt, eventWeight);
+    if (fIsMC)
+    {
+        fHM->hLeadPtVsRecoXj_W->Fill(recoDijet.xj, recoDijet.lead.pt, eventWeight);
+        fillMatchedRefXj(recoDijet, eventWeight, multiplicityBin);
+    }
+
+    int recoFlatBin = getFlattenedIndex(recoDijet.xj, recoDijet.lead.pt, fXjBins, fPtBins);
+    if (recoFlatBin != -1)
+    {
+        fHM->hTotalRecoFlat_W->Fill(recoFlatBin, multiplicityBin, eventWeight);
+        fHM->hTotalRecoFlatHiHF_W->Fill(recoFlatBin, event->hiHFPlus(), eventWeight);
+    }
+}
+
+void DiJetAnalysis::fillMatchedRefXj(const DijetInfo& recoDijet, const double eventWeight, const double multiplicityBin)
+{
+    double matchedRefXj = Asymmetry(recoDijet.lead.matchPt, recoDijet.subLead.matchPt);
+    fHM->hMultVsUnflippedMatchedRefXj_W->Fill(matchedRefXj, multiplicityBin, recoDijet.lead.matchPt, eventWeight);
+    fHM->hMultVsUnflippedMatchedRefXj_DiJetW->Fill(matchedRefXj, multiplicityBin, recoDijet.lead.matchPt, eventWeight * fDijetWeight);
+    double maxMatchedPt = recoDijet.lead.matchPt;
+    double minMatchedPt = recoDijet.subLead.matchPt;
+    if (matchedRefXj > 1.0)
+    {
+        matchedRefXj = 1.0 / matchedRefXj;
+        maxMatchedPt = recoDijet.subLead.matchPt;
+        minMatchedPt = recoDijet.lead.matchPt;
+    }
+
+    fHM->hMultVsMatchedRefXj_W->Fill(matchedRefXj, multiplicityBin, maxMatchedPt, eventWeight);
+    fHM->hMultVsMatchedRefXj_DiJetW->Fill(matchedRefXj, multiplicityBin, maxMatchedPt, eventWeight * fDijetWeight);
+    fHM->hRefLeadPtVsRefSubLeadPtMatched_PtHatW->Fill(minMatchedPt, maxMatchedPt, eventWeight);
+    fHM->hRefLeadPtVsRefSubLeadPtMatched_DiJetW->Fill(minMatchedPt, maxMatchedPt, eventWeight * fDijetWeight);
+    fHM->hLeadPtVsRefXj_W->Fill(matchedRefXj, maxMatchedPt, eventWeight);
+}
+
+void DiJetAnalysis::fillRefDijet(const Event* event, const DijetInfo& refDijet, const double eventWeight, const double multiplicityBin)
+{
+    const auto axes = dijetAxes(refDijet, multiplicityBin, event->ptHat());
+    fHM->hRefLeadRefSubLeadJets->Fill(axes.data());
+    fHM->hRefLeadRefSubLeadJets_W->Fill(axes.data(), eventWeight);
+    if (!refDijet.isValidDijet) return;
+
+    fHM->hRefLeadRefSubLeadJets_MidRapidity_W->Fill(axes.data(), eventWeight);
+    fHM->hRefDeltaPhi_W->Fill(refDijet.deltaPhi, eventWeight);
+    if (!isBackToBack(refDijet)) return;
+
+    fHM->hRefDeltaPhi_WithDiJet_W->Fill(refDijet.deltaPhi, eventWeight);
+    fHM->hRefLeadRefSubLeadJets_WithDijet_W->Fill(axes.data(), eventWeight);
+    fHM->hRefLeadRefSubLeadJets_WithDijet_DiJetW->Fill(axes.data(), eventWeight * fDijetWeight);
+
+    fHM->hRefLeadPtvsRefSubLeadPt_PtHatW->Fill(refDijet.subLead.pt, refDijet.lead.pt, eventWeight);
+    fHM->hRefLeadPtvsRefSubLeadPt_DiJetW->Fill(refDijet.subLead.pt, refDijet.lead.pt, eventWeight * fDijetWeight);
+
+    double matchedRecoXj = Asymmetry(refDijet.lead.matchPt, refDijet.subLead.matchPt);
+    fHM->hMultVsUnflippedMatchedRecoXj_W->Fill(matchedRecoXj, multiplicityBin, refDijet.lead.matchPt, eventWeight);
+    double maxMatchedRecoPt = refDijet.lead.matchPt;
+    if (matchedRecoXj > 1.0)
+    {
+        matchedRecoXj = 1.0 / matchedRecoXj;
+        maxMatchedRecoPt = refDijet.subLead.matchPt;
+    }
+    fHM->hMultVsMatchedRecoXj_W->Fill(matchedRecoXj, multiplicityBin, maxMatchedRecoPt, eventWeight);
+    fHM->hMultVsRefXj_W->Fill(refDijet.xj, multiplicityBin, refDijet.lead.pt, eventWeight);
+    fHM->hMultVsRefXj_DiJetW->Fill(refDijet.xj, multiplicityBin, refDijet.lead.pt, eventWeight * fDijetWeight);
+}
+
+void DiJetAnalysis::processGenJets(const Event* event, const double& eventWeight, const double& multiplicityBin, const DijetInfo& genDijet, const DijetInfo& recoDijet)
 {
     if (event->genJetCollection()->empty())
     {
@@ -1485,124 +1382,82 @@ void DiJetAnalysis::processGenJets(const Event* event, const double& event_Weigh
         }
         return;
     }
-    if (fVerbose)
+    if (fVerbose) printBanner("GenJets");
+
+    for (const GenJet& jet : *event->genJetCollection())
     {
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "================Processing GenJets==================" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
+        fillGenJet(event, jet, eventWeight, multiplicityBin);
     }
 
-    GenTrackIterator genTrackIterator;
-    for (auto genJetIterator = event->genJetCollection()->begin(); genJetIterator != event->genJetCollection()->end(); genJetIterator++)
+    // Gen leading vs subleading pT in events with a back-to-back reco dijet
+    if (isBackToBack(recoDijet))
     {
-        float genJetPt = (*genJetIterator)->pt();
-        float genJetEta = (*genJetIterator)->eta();
-        float genJetPhi = (*genJetIterator)->phi();
-
-        if (fDoInJetMult)
-        {
-            int iInJetMult = 0;
-            for (genTrackIterator = event->genTrackCollection()->begin(); genTrackIterator != event->genTrackCollection()->end(); genTrackIterator++)
-            {
-                float trackPt = (*genTrackIterator)->TrkPt();
-                float trackEta = (*genTrackIterator)->TrkEta();
-                float trackPhi = (*genTrackIterator)->TrkPhi();
-
-                float dR = std::sqrt(std::pow(genJetEta - trackEta, 2) + std::pow(DeltaPhi(genJetPhi, trackPhi), 2));
-
-                if (dR <= 0.4)
-                {
-                    iInJetMult++;
-                }
-            }
-            fHM->hGenInJetMultiplicity_W->Fill(iInJetMult, event->multiplicity(), event_Weight);
-        }
-
-        float genJetEtaCM = MoveToCMFrame(genJetEta);
-        double_t jetFlavor = 1.0;  // Placeholder for jet flavor in gen jets
-        double JetQuantities[5] = {genJetPt, genJetEtaCM, genJetPhi, jetFlavor, multiplicityBin};
-        double JetQuantitiesLab[5] = {genJetPt, MoveToLabFrame(genJetEta), genJetPhi, jetFlavor, multiplicityBin};
-        fHM->hInclusiveGenJetsCMFrame->Fill(JetQuantities);
-        fHM->hInclusiveGenJetsCMFrame_W->Fill(JetQuantities, event_Weight);
-        if (fSystem == CollisionSystem::pPb)
-        {
-            fHM->hInclusiveGenJetsLabFrame->Fill(JetQuantitiesLab);
-            fHM->hInclusiveGenJetsLabFrame_W->Fill(JetQuantitiesLab, event_Weight);
-        }
-        if (genJetPt > fInclusiveCorrectedJetPtMin && genJetEtaCM < fInclusiveJetEtaRange[1] && genJetEtaCM > fInclusiveJetEtaRange[0])
-        {
-            fHM->hSelectedInclusiveGenJetsMidRapidity_W->Fill(JetQuantities, event_Weight);
-        }
+        fHM->hGenLeadPtvsGenSubLeadPt_PtHatW->Fill(genDijet.subLead.pt, genDijet.lead.pt, eventWeight);
+        fHM->hGenLeadPtvsGenSubLeadPt_DiJetW->Fill(genDijet.subLead.pt, genDijet.lead.pt, eventWeight * fDijetWeight);
     }
-    bool recoDijetPass = recoDijet.isValidDijet && recoDijet.deltaPhi > fDeltaPhi;
-    if (recoDijetPass)
+    fillGenDijet(event, genDijet, eventWeight, multiplicityBin);
+}
+
+void DiJetAnalysis::fillGenJet(const Event* event, const GenJet& jet, const double eventWeight, const double multiplicityBin)
+{
+    float genJetPt = jet.pt();
+    float genJetEta = jet.eta();
+    float genJetPhi = jet.phi();
+
+    if (fDoInJetMult)
     {
-        fHM->hGenLeadPtvsGenSubLeadPt_PtHatW->Fill(genDijet.subLead.pt, genDijet.lead.pt, event_Weight);
-        fHM->hGenLeadPtvsGenSubLeadPt_DiJetW->Fill(genDijet.subLead.pt, genDijet.lead.pt, event_Weight * fDijetWeight);
+        fHM->hGenInJetMultiplicity_W->Fill(tracksInJet(genJetEta, genJetPhi, *event->genTrackCollection()), event->multiplicity(), eventWeight);
     }
 
-    bool genDijetPass = genDijet.isValidDijet && genDijet.deltaPhi > fDeltaPhi;
-
-    if (genDijet.lead.pt > fLeadJetPtLow && genDijet.subLead.pt > fSubLeadJetPtLow)
+    float genJetEtaCM = MoveToCMFrame(genJetEta);
+    double jetFlavor = 1.0;  // Placeholder for jet flavor in gen jets
+    double JetQuantities[5] = {genJetPt, genJetEtaCM, genJetPhi, jetFlavor, multiplicityBin};
+    double JetQuantitiesLab[5] = {genJetPt, MoveToLabFrame(genJetEta), genJetPhi, jetFlavor, multiplicityBin};
+    fHM->hInclusiveGenJetsCMFrame->Fill(JetQuantities);
+    fHM->hInclusiveGenJetsCMFrame_W->Fill(JetQuantities, eventWeight);
+    if (fSystem == CollisionSystem::pPb)
     {
-        double LeadSLeadGenJets[8] = {genDijet.lead.pt,     genDijet.lead.eta,    genDijet.lead.phi, genDijet.subLead.pt,
-                                      genDijet.subLead.eta, genDijet.subLead.phi, multiplicityBin,   event->ptHat()};
-        fHM->hGenLeadGenSubLeadJets->Fill(LeadSLeadGenJets);
-        fHM->hGenLeadGenSubLeadJets_W->Fill(LeadSLeadGenJets, event_Weight);
+        fHM->hInclusiveGenJetsLabFrame->Fill(JetQuantitiesLab);
+        fHM->hInclusiveGenJetsLabFrame_W->Fill(JetQuantitiesLab, eventWeight);
     }
-
-    double LeadSLeadGenJetsPtHat[8] = {genDijet.lead.pt,     genDijet.lead.eta,    genDijet.lead.phi, genDijet.subLead.pt,
-                                       genDijet.subLead.eta, genDijet.subLead.phi, multiplicityBin,   event->ptHat()};
-    fHM->hGenLeadGenSubLeadJetsPtHat_W->Fill(LeadSLeadGenJetsPtHat, event_Weight);
-    // if (!isGenDiJet && fIsRefDijetFound)
-    // {
-    //     std::cout << Form("Gen Lead Pt : %f, Gen SubLead Pt : %f, Gen Lead Eta : %f, Gen SubLead Eta : %f", genLeadJetPt, genSubLeadJetPt, genLeadJetEtaCM,
-    //                       genSubLeadJetEtaCM)
-    //               << std::endl;
-    //     std::cout << Form("Gen Lead Phi : %f, Gen SubLead Phi : %f", genLeadJetPhi, genSubLeadJetPhi) << std::endl;
-    // }
-
-    if (genDijet.isValidDijet)
+    if (genJetPt > fInclusiveCorrectedJetPtMin && genJetEtaCM < fInclusiveJetEtaRange[1] && genJetEtaCM > fInclusiveJetEtaRange[0])
     {
-        double LeadSLeadGenJetsMidRapidity[8] = {genDijet.lead.pt,     genDijet.lead.eta,    genDijet.lead.phi, genDijet.subLead.pt,
-                                                 genDijet.subLead.eta, genDijet.subLead.phi, multiplicityBin,   event->ptHat()};
-        fHM->hGenLeadGenSubLeadJets_MidRapidity_W->Fill(LeadSLeadGenJetsMidRapidity, event_Weight);
-        fHM->hGenDeltaPhi_W->Fill(genDijet.deltaPhi, event_Weight);
-
-        double QuenchingQuantities[6] = {genDijet.xj, genDijet.deltaPhi, genDijet.lead.pt, genDijet.subLead.pt, multiplicityBin, event->ptHat()};
-        fHM->hGenQuenching_W->Fill(QuenchingQuantities, event_Weight);
-
-        fHM->hGenLeadPtVsHiHFPlus_WithDijet_W->Fill(event->hiHFPlus(), genDijet.lead.pt, event_Weight);
-
-        // std::cout << "Gen Xj : " << genDijet.xj << std::endl;
-        // std::cout << Form("Gen Lead Pt : %f, Gen SubLead Pt : %f, Gen Lead Eta : %f, Gen SubLead Eta : %f", genLeadJetPt, genSubLeadJetPt, genLeadJetEtaCM,
-        //                   genSubLeadJetEtaCM)
-        //           << std::endl;
-        // std::cout << Form("Gen Lead Phi : %f, Gen SubLead Phi : %f, Gen DeltaPhi : %f", genLeadJetPhi, genSubLeadJetPhi, deltaPhi) << std::endl;
-        // std::cout << std::endl;
-        if (genDijetPass)
-        {
-            // std::cout << "Gen Xj : " << genDijet.xj << std::endl;
-            fHM->hGenDeltaPhi_WithDiJet_W->Fill(genDijet.deltaPhi, event_Weight);
-            fHM->hMultVsGenXj_W->Fill(genDijet.xj, multiplicityBin, genDijet.lead.pt, event_Weight);
-            fHM->hMultVsGenXj_DiJetW->Fill(genDijet.xj, multiplicityBin, genDijet.lead.pt, event_Weight * fDijetWeight);
-            fHM->hNGenDijetEvent->Fill(1);
-
-            double QuenchingQuantitiesWithDijet[5] = {genDijet.xj, genDijet.lead.pt, genDijet.subLead.pt, multiplicityBin, event->ptHat()};
-            fHM->hGenQuenching_WithDijet_W->Fill(QuenchingQuantitiesWithDijet, event_Weight);
-            fHM->hLeadPtVsGenXj_W->Fill(genDijet.xj, genDijet.lead.pt, event_Weight);
-
-            double LeadSLeadJetsWithDijet[8] = {genDijet.lead.pt,     genDijet.lead.eta,    genDijet.lead.phi, genDijet.subLead.pt,
-                                                genDijet.subLead.eta, genDijet.subLead.phi, multiplicityBin,   event->ptHat()};
-            fHM->hGenLeadGenSubLeadJets_WithDijet_W->Fill(LeadSLeadJetsWithDijet, event_Weight);
-            fHM->hGenLeadGenSubLeadJets_WithDijet_DiJetW->Fill(LeadSLeadJetsWithDijet, event_Weight * fDijetWeight);
-        }
+        fHM->hSelectedInclusiveGenJetsMidRapidity_W->Fill(JetQuantities, eventWeight);
     }
 }
 
-void DiJetAnalysis::processRecoTracks(const Event* event, const double& event_Weight, const double& multiplicityBin)
+void DiJetAnalysis::fillGenDijet(const Event* event, const DijetInfo& genDijet, const double eventWeight, const double multiplicityBin)
+{
+    const auto axes = dijetAxes(genDijet, multiplicityBin, event->ptHat());
+    if (genDijet.lead.pt > fLeadJetPtLow && genDijet.subLead.pt > fSubLeadJetPtLow)
+    {
+        fHM->hGenLeadGenSubLeadJets->Fill(axes.data());
+        fHM->hGenLeadGenSubLeadJets_W->Fill(axes.data(), eventWeight);
+    }
+    fHM->hGenLeadGenSubLeadJetsPtHat_W->Fill(axes.data(), eventWeight);
+    if (!genDijet.isValidDijet) return;
+
+    fHM->hGenLeadGenSubLeadJets_MidRapidity_W->Fill(axes.data(), eventWeight);
+    fHM->hGenDeltaPhi_W->Fill(genDijet.deltaPhi, eventWeight);
+
+    double QuenchingQuantities[6] = {genDijet.xj, genDijet.deltaPhi, genDijet.lead.pt, genDijet.subLead.pt, multiplicityBin, event->ptHat()};
+    fHM->hGenQuenching_W->Fill(QuenchingQuantities, eventWeight);
+    fHM->hGenLeadPtVsHiHFPlus_WithDijet_W->Fill(event->hiHFPlus(), genDijet.lead.pt, eventWeight);
+    if (!isBackToBack(genDijet)) return;
+
+    fHM->hGenDeltaPhi_WithDiJet_W->Fill(genDijet.deltaPhi, eventWeight);
+    fHM->hMultVsGenXj_W->Fill(genDijet.xj, multiplicityBin, genDijet.lead.pt, eventWeight);
+    fHM->hMultVsGenXj_DiJetW->Fill(genDijet.xj, multiplicityBin, genDijet.lead.pt, eventWeight * fDijetWeight);
+    fHM->hNGenDijetEvent->Fill(1);
+
+    double QuenchingQuantitiesWithDijet[5] = {genDijet.xj, genDijet.lead.pt, genDijet.subLead.pt, multiplicityBin, event->ptHat()};
+    fHM->hGenQuenching_WithDijet_W->Fill(QuenchingQuantitiesWithDijet, eventWeight);
+    fHM->hLeadPtVsGenXj_W->Fill(genDijet.xj, genDijet.lead.pt, eventWeight);
+    fHM->hGenLeadGenSubLeadJets_WithDijet_W->Fill(axes.data(), eventWeight);
+    fHM->hGenLeadGenSubLeadJets_WithDijet_DiJetW->Fill(axes.data(), eventWeight * fDijetWeight);
+}
+
+void DiJetAnalysis::processRecoTracks(const Event* event, const double& eventWeight, const double& multiplicityBin)
 {
     if (event->trackCollection()->empty())
     {
@@ -1612,41 +1467,23 @@ void DiJetAnalysis::processRecoTracks(const Event* event, const double& event_We
         }
         return;
     }
+    if (fVerbose) printBanner("RecoTracks");
 
-    if (fVerbose)
+    for (const Track& track : *event->trackCollection())
     {
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "================Processing RecoTracks==================" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
-    }
-    TrackIterator trackIterator;
-    for (trackIterator = event->trackCollection()->begin(); trackIterator != event->trackCollection()->end(); trackIterator++)
-    {
-        float trackPt = (*trackIterator)->TrkPt();
-        float trackEta = (*trackIterator)->TrkEta();
-        float trackPhi = (*trackIterator)->TrkPhi();
+        float trackPt = track.TrkPt();
+        float trackEta = track.TrkEta();
+        float trackPhi = track.TrkPhi();
 
         double trackQuantities[4] = {trackPt, trackEta, trackPhi, multiplicityBin};
 
         fHM->hRecoTracks->Fill(trackQuantities);
-        fHM->hRecoTracks_W->Fill(trackQuantities, event_Weight);
-        bool isGoodTrack = (trackPt > fMinTrkPt && trackEta >= fTrkEtaRange[0] && trackEta <= fTrkEtaRange[1]);
-        if (fDebug)
-        {
-            Form("%5.2f < Track Pt: %5.2f , %5.2f < Track Eta: %5.2f < %5,2f \t %s \n", fMinTrkPt, trackPt, fTrkEtaRange[0], trackEta, fTrkEtaRange[1],
-                 (isGoodTrack) ? "True" : "False");
-        }
-
-        if (isGoodTrack)
-        {
-            fHM->hRecoTracks_Pt1_W->Fill(trackQuantities, event_Weight);
-        }
+        fHM->hRecoTracks_W->Fill(trackQuantities, eventWeight);
+        if (isSelectedTrack(track)) fHM->hRecoTracks_Pt1_W->Fill(trackQuantities, eventWeight);
     }
 }
 
-void DiJetAnalysis::processGenTracks(const Event* event, const double& event_Weight, const double& multiplicityBin)
+void DiJetAnalysis::processGenTracks(const Event* event, const double& eventWeight, const double& multiplicityBin)
 {
     if (event->genTrackCollection()->empty())
     {
@@ -1656,122 +1493,64 @@ void DiJetAnalysis::processGenTracks(const Event* event, const double& event_Wei
         }
         return;
     }
-    if (fVerbose)
-    {
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "================Processing GenTracks==================" << std::endl;
-        std::cout << "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" << std::endl;
-        std::cout << "+++++++++++++++++++++++++++++++++++++++++++++++++++" << std::endl;
-    }
+    if (fVerbose) printBanner("GenTracks");
 
-    GenTrackIterator genTrackIterator;
-    for (genTrackIterator = event->genTrackCollection()->begin(); genTrackIterator != event->genTrackCollection()->end(); genTrackIterator++)
+    for (const GenTrack& track : *event->genTrackCollection())
     {
-        double trackPt = (*genTrackIterator)->TrkPt();
-        double trackEta = (*genTrackIterator)->TrkEta();
-        double trackPhi = (*genTrackIterator)->TrkPhi();
-        int trackCharge = (*genTrackIterator)->TrkChg();
+        double trackPt = track.TrkPt();
+        double trackEta = track.TrkEta();
+        double trackPhi = track.TrkPhi();
 
         double trackQuantities[4] = {trackPt, trackEta, trackPhi, multiplicityBin};
         fHM->hGenTracks->Fill(trackQuantities);
-        fHM->hGenTracks_W->Fill(trackQuantities, event_Weight);
-
-        bool isGoodTrack = (trackPt > fMinTrkPt && trackEta >= fTrkEtaRange[0] && trackEta <= fTrkEtaRange[1] && trackCharge != 0);
-        if (fDebug)
-        {
-            Form(
-                "%5.2f < Track Pt: %5.2f , %5.2f <= Track Eta: %5.2f <= %5.2f, Track Charge = %i "
-                "/= 0 \t %s \n",
-                fMinTrkPt, trackPt, fTrkEtaRange[0], trackEta, fTrkEtaRange[1], trackCharge, (isGoodTrack) ? "True" : "False");
-        }
-
-        if (isGoodTrack)
-        {
-            fHM->hGenTracks_Pt1_W->Fill(trackQuantities, event_Weight);
-        }
+        fHM->hGenTracks_W->Fill(trackQuantities, eventWeight);
+        if (isSelectedTrack(track)) fHM->hGenTracks_Pt1_W->Fill(trackQuantities, eventWeight);
     }
 }
 
-void DiJetAnalysis::unfolding(const Event* event, const double& eventWeight, const double& multBin, const DijetInfo& recoDijet, const DijetInfo& refDijet,
-                              const DijetInfo& genDijet)
+void DiJetAnalysis::unfolding(const double& eventWeight, const double& multBin, const DijetInfo& recoDijet, const DijetInfo& genDijet)
 {
-    bool genDiJetEvent = false;
-    int genFlatBin = -1;
-    if (genDijet.isValidDijet && genDijet.deltaPhi > fDeltaPhi)
-    {
-        genFlatBin = getFlattenedIndex(genDijet.xj, genDijet.lead.pt, fXjBins, fPtBins);
-        if (genFlatBin != -1) genDiJetEvent = true;
-    }
+    const int genFlatBin = unfoldingBin(genDijet);
+    const int recoFlatBin = unfoldingBin(recoDijet);
+    // Sample A or B for the closure test: one random number per event
+    const bool inSampleA = uniform01() <= 0.5;
 
-    bool recoDijetEvent = false;
-    int recoFlatBin = -1;
-    if (recoDijet.isValidDijet && recoDijet.deltaPhi > fDeltaPhi)
+    if (recoFlatBin != -1 && genFlatBin != -1 && dijetsMatch(recoDijet, genDijet))
     {
-        recoFlatBin = getFlattenedIndex(recoDijet.xj, recoDijet.lead.pt, fXjBins, fPtBins);
-        if (recoFlatBin != -1) recoDijetEvent = true;
+        fillResponse(recoFlatBin, genFlatBin, multBin, eventWeight, inSampleA);
     }
+    if (recoFlatBin != -1)
+    {
+        fillWithHalf(fHM->hTotalReco_W, fHM->hTotalRecoA_W, fHM->hTotalRecoB_W, inSampleA, recoFlatBin, multBin, eventWeight);
+    }
+    if (genFlatBin != -1)
+    {
+        fillWithHalf(fHM->hTotalTruth_W, fHM->hTotalTruthA_W, fHM->hTotalTruthB_W, inSampleA, genFlatBin, multBin, eventWeight);
+        fHM->hValidationTruth_W->Fill(genFlatBin, multBin, eventWeight * getWeightFactor(genDijet.xj));
+    }
+}
 
-    bool oneOneMatching = false;
-    bool oneTwoMatching = false;
-    if (genDiJetEvent && recoDijetEvent)
-    {
-        oneOneMatching = (jetMatching(recoDijet.lead.eta, recoDijet.lead.phi, genDijet.lead.eta, genDijet.lead.phi) &&
-                          jetMatching(recoDijet.subLead.eta, recoDijet.subLead.phi, genDijet.subLead.eta, genDijet.subLead.phi));
+int DiJetAnalysis::unfoldingBin(const DijetInfo& dijet)
+{
+    if (!isBackToBack(dijet)) return -1;
+    return getFlattenedIndex(dijet.xj, dijet.lead.pt, fXjBins, fPtBins);
+}
 
-        if (!oneOneMatching)
-        {
-            oneTwoMatching = (jetMatching(recoDijet.lead.eta, recoDijet.lead.phi, genDijet.subLead.eta, genDijet.subLead.phi) &&
-                              jetMatching(recoDijet.subLead.eta, recoDijet.subLead.phi, genDijet.lead.eta, genDijet.lead.phi));
-        }
-    }
+bool DiJetAnalysis::dijetsMatch(const DijetInfo& recoDijet, const DijetInfo& genDijet)
+{
+    const bool leadWithLead = jetMatching(recoDijet.lead.eta, recoDijet.lead.phi, genDijet.lead.eta, genDijet.lead.phi) &&
+                              jetMatching(recoDijet.subLead.eta, recoDijet.subLead.phi, genDijet.subLead.eta, genDijet.subLead.phi);
+    if (leadWithLead) return true;
+    // Leading and subleading jets swapped between reco and gen
+    return jetMatching(recoDijet.lead.eta, recoDijet.lead.phi, genDijet.subLead.eta, genDijet.subLead.phi) &&
+           jetMatching(recoDijet.subLead.eta, recoDijet.subLead.phi, genDijet.lead.eta, genDijet.lead.phi);
+}
 
-    double rndm = uniform01();
-
-    if (oneOneMatching || oneTwoMatching)
-    {
-        fHM->hResponseMatrix_W->Fill(recoFlatBin, genFlatBin, multBin, eventWeight);
-        fHM->hMatchedReco_W->Fill(recoFlatBin, multBin, eventWeight);
-        fHM->hMatchedGen_W->Fill(genFlatBin, multBin, eventWeight);
-        if (rndm <= 0.5)
-        {
-            fHM->hResponseMatrixA_W->Fill(recoFlatBin, genFlatBin, multBin, eventWeight);
-            fHM->hMatchedGenA_W->Fill(genFlatBin, multBin, eventWeight);
-            fHM->hMatchedRecoA_W->Fill(recoFlatBin, multBin, eventWeight);
-        }
-        else
-        {
-            fHM->hResponseMatrixB_W->Fill(recoFlatBin, genFlatBin, multBin, eventWeight);
-            fHM->hMatchedGenB_W->Fill(genFlatBin, multBin, eventWeight);
-            fHM->hMatchedRecoB_W->Fill(recoFlatBin, multBin, eventWeight);
-        }
-    }
-    if (recoDijetEvent)
-    {
-        fHM->hTotalReco_W->Fill(recoFlatBin, multBin, eventWeight);
-        if (rndm <= 0.5)
-        {
-            fHM->hTotalRecoA_W->Fill(recoFlatBin, multBin, eventWeight);
-        }
-        else
-        {
-            fHM->hTotalRecoB_W->Fill(recoFlatBin, multBin, eventWeight);
-        }
-    }
-    if (genDiJetEvent)
-    {
-        fHM->hTotalTruth_W->Fill(genFlatBin, multBin, eventWeight);
-        double weight = getWeightFactor(genDijet.xj);
-        fHM->hValidationTruth_W->Fill(genFlatBin, multBin, eventWeight * weight);
-        if (rndm <= 0.5)
-        {
-            fHM->hTotalTruthA_W->Fill(genFlatBin, multBin, eventWeight);
-        }
-        else
-        {
-            fHM->hTotalTruthB_W->Fill(genFlatBin, multBin, eventWeight);
-        }
-    }
+void DiJetAnalysis::fillResponse(int recoBin, int genBin, double multBin, double eventWeight, bool inSampleA)
+{
+    fillWithHalf(fHM->hResponseMatrix_W, fHM->hResponseMatrixA_W, fHM->hResponseMatrixB_W, inSampleA, recoBin, genBin, multBin, eventWeight);
+    fillWithHalf(fHM->hMatchedReco_W, fHM->hMatchedRecoA_W, fHM->hMatchedRecoB_W, inSampleA, recoBin, multBin, eventWeight);
+    fillWithHalf(fHM->hMatchedGen_W, fHM->hMatchedGenA_W, fHM->hMatchedGenB_W, inSampleA, genBin, multBin, eventWeight);
 }
 
 bool DiJetAnalysis::areDoublesEqual(const double& a, const double& b)

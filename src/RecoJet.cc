@@ -18,16 +18,8 @@
 // C++ headers
 #include <iostream>
 
-ClassImp(RecoJet)
-
-    //________________
-    RecoJet::RecoJet() : BaseJet{}, fPtJECCorr{0}, fRefJetPt{-999.}, fRefJetEta{-999.}, fRefJetPhi{-999.}, fJetPartonFlavor{0}, fJetPartonFlavorForB{0}, fJetID{kTRUE}
-{
-    /* Empty */
-}
-
 //________________
-void RecoJet::print()
+void RecoJet::print() const
 {
     std::cout << Form("--  Reconstructed jet info  --\n")
               << Form("pT: %5.2f  eta: %3.2f  phi: %3.2f  pTcorr: %5.2f  WTAeta: %3.2f  WTAphi: %3.2f  JetId: %d\n", this->pt(), this->eta(), this->phi(), fPtJECCorr,
