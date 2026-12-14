@@ -2,9 +2,12 @@
  * @file ForestTrees.h
  * @brief The forest trees ForestReader reads: for each tree, the branches it needs and the buffers they are read into.
  *
- * Every branch is declared once, in the tree's attach(): add() for a branch the reader cannot do without (init stops if the
- * file lacks it), addOptional() for one that is read when the file has it (skims drop some branches, e.g. highPurity once
- * the high-purity selection is applied). ForestConfig::skipBranches switches off optional branches even when present.
+ * Every branch is declared once, in the tree's attach(): add() for a branch the job cannot run without (init stops if the
+ * file lacks it, naming every such branch), addOptional() for one that is read when the file has it: if not, init prints a
+ * warning with what is used instead and the job runs on (forests of different productions differ, and skims drop some
+ * branches, e.g. highPurity once the high-purity selection is applied). Only the branches that define the events and
+ * objects (vertex, MC weight, centrality, jet and track kinematics, generated particles) are required.
+ * ForestConfig::skipBranches switches off optional branches even when present.
  * To read a new branch: add a buffer here, one add()/addOptional() line in attach(), and use the buffer in ForestReader.
  */
 
@@ -61,8 +64,10 @@ class BranchSet
     }
 
     /// @brief Switch off every branch of chain, then switch on and bind the declared ones that the file has and that are not in skip.
-    /// Throws std::runtime_error if a required branch is missing or in skip
+    /// Warns for each optional branch the file does not have; required ones missing or in skip are listed by requiredMissing()
     void attach(TChain* chain, const std::vector<std::string>& skip);
+    /// @brief After attach: "<tree> lacks <branch>, <branch> (<file>)" for the required branches not read, or empty
+    const std::string& requiredMissing() const { return fRequiredMissing; }
     /// @brief Whether the branch is read (after attach)
     bool isRead(const std::string& name) const;
     /// @brief Whether name is declared here
@@ -94,6 +99,7 @@ class BranchSet
     };
     std::string fTreeName;
     std::vector<Branch> fBranches;
+    std::string fRequiredMissing;
 };
 
 //_________________
@@ -133,7 +139,7 @@ struct EventTreeData
 struct FlagTreeData
 {
     BranchSet branches;
-    /// @brief Bind one branch per name (all required)
+    /// @brief Bind one branch per name; a flag the file does not have is not applied (it reads 1: every event passes it)
     void attach(TChain* chain, const std::vector<std::string>& flagNames, const ForestConfig& config);
 
     std::vector<std::string> names;
@@ -150,6 +156,8 @@ struct JetTreeData
     void attach(TChain* chain, const ForestConfig& config);
     /// @brief The jtarea branch is read (else the JEC gets ForestConfig::defaultJetArea)
     bool hasArea() const { return fHasArea; }
+    /// @brief Every branch of the configured jet ID is read (else the jet ID cannot be applied)
+    bool hasJetIdBranches() const { return fHasJetId; }
 
     int nRef{0};
     float rawPt[kMaxJets]{};
@@ -186,6 +194,7 @@ struct JetTreeData
 
    private:
     bool fHasArea{false};
+    bool fHasJetId{false};
 };
 
 //_________________

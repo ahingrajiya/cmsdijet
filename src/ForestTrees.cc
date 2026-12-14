@@ -5,6 +5,8 @@
 
 #include "../interface/ForestTrees.h"
 
+#include "../interface/Log.h"
+
 // ROOT headers
 #include "TFile.h"
 #include "TTree.h"
@@ -29,15 +31,15 @@ void BranchSet::attach(TChain* chain, const std::vector<std::string>& skip)
 {
     fTreeName = chain->GetName();
     chain->SetBranchStatus("*", 0);
+    std::string requiredMissing;  // all of them, so that one job names every branch it stops on
     for (Branch& b : fBranches)
     {
         const bool skipped = std::find(skip.begin(), skip.end(), b.name) != skip.end();
         const bool present = chain->GetBranch(b.name.c_str()) != nullptr;
         if (b.required && (skipped || !present))
         {
-            const TFile* file = chain->GetTree() ? chain->GetTree()->GetCurrentFile() : nullptr;
-            throw std::runtime_error("ForestReader: branch " + b.name + " of " + fTreeName + (skipped ? " is in ForestConfig::skipBranches" : " is not in the file") +
-                                     (file && !skipped ? std::string(" ") + file->GetName() : std::string()) + ", and the reader cannot do without it");
+            requiredMissing += (requiredMissing.empty() ? "" : ", ") + b.name + (skipped ? " (in ForestConfig::skipBranches)" : "");
+            continue;
         }
         if (skipped)
         {
@@ -47,11 +49,17 @@ void BranchSet::attach(TChain* chain, const std::vector<std::string>& skip)
         if (!present)
         {
             b.state = Branch::State::Missing;
+            Log::warning("ForestReader", fTreeName, " has no branch ", b.name, ": ", b.ifMissing);
             continue;
         }
         chain->SetBranchStatus(b.name.c_str(), 1);
         b.bind(chain, b.name.c_str());
         b.state = Branch::State::Read;
+    }
+    if (!requiredMissing.empty())
+    {
+        const TFile* file = chain->GetTree() ? chain->GetTree()->GetCurrentFile() : nullptr;
+        fRequiredMissing = fTreeName + " lacks " + requiredMissing + (file ? std::string(" (") + file->GetName() + ")" : std::string());
     }
 }
 
@@ -88,9 +96,9 @@ void BranchSet::print(std::ostream& out) const
 void EventTreeData::attach(TChain* chain, const ForestConfig& config)
 {
     using System = ForestConfig::System;
-    branches.add("run", &run);
-    branches.add("evt", &event);
-    branches.add("lumi", &lumi);
+    branches.addOptional("run", &run, "run number 0");
+    branches.addOptional("evt", &event, "event number 0");
+    branches.addOptional("lumi", &lumi, "lumi section 0 (passes the default lumi cut)");
     branches.add("vz", &vz);
 
     // hiHFminus must be the Pb side. Data: Pb goes to positive eta in the Pb-going runs, so hiHFplus is the Pb side there.
@@ -132,8 +140,11 @@ void FlagTreeData::attach(TChain* chain, const std::vector<std::string>& flagNam
 {
     names = flagNames;
     values.assign(names.size(), 0);  // not resized afterwards: the branches hold the addresses of its elements
-    for (std::size_t i = 0; i < names.size(); ++i) branches.add(names[i], &values[i]);
+    for (std::size_t i = 0; i < names.size(); ++i) branches.addOptional(names[i], &values[i], "not applied (every event passes it)");
     branches.attach(chain, config.skipBranches);
+    // Every flag must be 1 for the event to pass (EventCut), so a flag the file does not have reads 1
+    for (std::size_t i = 0; i < names.size(); ++i)
+        if (!branches.isRead(names[i])) values[i] = 1;
 }
 
 //_________________
@@ -143,46 +154,53 @@ void JetTreeData::attach(TChain* chain, const ForestConfig& config)
     branches.add("rawpt", &rawPt);
     branches.add("jteta", &eta);
     branches.add("jtphi", &phi);
-    branches.add("WTAeta", &wtaEta);
-    branches.add("WTAphi", &wtaPhi);
+    const std::string wtaUnused = "WTA axis 0 (the analysis does not use it)";
+    branches.addOptional("WTAeta", &wtaEta, wtaUnused);
+    branches.addOptional("WTAphi", &wtaPhi, wtaUnused);
     if (!config.jecFiles.empty())
     {
         std::ostringstream ifMissing;
         ifMissing << "JEC jet area " << config.defaultJetArea;
         branches.addOptional("jtarea", &area, ifMissing.str());
     }
+    // Without any one of its branches the jet ID cannot be applied: ForestReader then switches it off (every jet passes)
+    const std::string noJetId = "jet ID not applied (every jet passes it)";
+    std::vector<std::string> jetIdBranches;
     if (config.useJetID && config.jetIDType == 1)
     {
-        branches.add("trackMax", &trackMax);
+        branches.addOptional("trackMax", &trackMax, noJetId);
+        jetIdBranches = {"trackMax"};
     }
     if (config.useJetID && config.jetIDType == 2)
     {
-        branches.add("jtPfNHF", &pfNHF);
-        branches.add("jtPfNEF", &pfNEF);
-        branches.add("jtPfCHF", &pfCHF);
-        branches.add("jtPfMUF", &pfMUF);
-        branches.add("jtPfCEF", &pfCEF);
-        branches.add("jtPfCHM", &pfCHM);
-        branches.add("jtPfCEM", &pfCEM);
-        branches.add("jtPfNHM", &pfNHM);
-        branches.add("jtPfNEM", &pfNEM);
-        branches.add("jtPfMUM", &pfMUM);
+        branches.addOptional("jtPfNHF", &pfNHF, noJetId);
+        branches.addOptional("jtPfNEF", &pfNEF, noJetId);
+        branches.addOptional("jtPfCHF", &pfCHF, noJetId);
+        branches.addOptional("jtPfMUF", &pfMUF, noJetId);
+        branches.addOptional("jtPfCEF", &pfCEF, noJetId);
+        branches.addOptional("jtPfCHM", &pfCHM, noJetId);
+        branches.addOptional("jtPfCEM", &pfCEM, noJetId);
+        branches.addOptional("jtPfNHM", &pfNHM, noJetId);
+        branches.addOptional("jtPfNEM", &pfNEM, noJetId);
+        branches.addOptional("jtPfMUM", &pfMUM, noJetId);
+        jetIdBranches = {"jtPfNHF", "jtPfNEF", "jtPfCHF", "jtPfMUF", "jtPfCEF", "jtPfCHM", "jtPfCEM", "jtPfNHM", "jtPfNEM", "jtPfMUM"};
     }
     if (config.isMC)
     {
         branches.add("refpt", &refPt);
-        branches.add("refparton_flavor", &refPartonFlavor);
+        branches.addOptional("refparton_flavor", &refPartonFlavor, "parton flavour 0 (undefined) for every jet");
         // Not in the 2018 ppRef (5.02 TeV) PYTHIA forest: every jet then has flavour 0 (undefined), as with the old reader
         branches.addOptional("refparton_flavorForB", &refPartonFlavorForB, "jet flavour for B 0 (undefined) for every jet");
         branches.add("ngen", &nGen);
         branches.add("genpt", &genPt);
         branches.add("geneta", &genEta);
         branches.add("genphi", &genPhi);
-        branches.add("WTAgeneta", &genWTAEta);
-        branches.add("WTAgenphi", &genWTAPhi);
+        branches.addOptional("WTAgeneta", &genWTAEta, wtaUnused);
+        branches.addOptional("WTAgenphi", &genWTAPhi, wtaUnused);
     }
     branches.attach(chain, config.skipBranches);
     fHasArea = branches.isRead("jtarea");
+    fHasJetId = std::all_of(jetIdBranches.begin(), jetIdBranches.end(), [this](const std::string& name) { return branches.isRead(name); });
 }
 
 //_________________

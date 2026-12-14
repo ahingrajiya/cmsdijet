@@ -76,6 +76,7 @@ int ForestReader::init()
     setupBranches();
     // Jet energy corrections (prints its setup and throws if a JEC/JEU file is missing), jet ID and centrality
     fCalibration = std::make_unique<JetCalibration>(fConfig);
+    if (fConfig.useJetID && fConfig.useJets && !fJets.hasJetIdBranches()) fConfig.useJetID = false;  // warned at setupBranches
     if (fConfig.useJetID) fJetId = std::make_unique<JetId>(fConfig.system, fConfig.jetIDType);
     fCentrality = std::make_unique<Centrality>(fConfig);
     fEventCut->report();
@@ -153,6 +154,12 @@ void ForestReader::setupBranches()
                                                                      {trackTree(fConfig), &fTracks.branches},
                                                                      {kGenParticleTree, &fGenParts.branches},
                                                                      {kRhoTree, &fRho.branches}};
+    // The branches the job cannot run without: stop with all of them named (the optional ones were warned about)
+    std::string requiredMissing;
+    for (const auto& [path, set] : sets)
+        if (!set->requiredMissing().empty()) requiredMissing += "\n  " + set->requiredMissing();
+    if (!requiredMissing.empty()) throw std::runtime_error("ForestReader: the job cannot run without these branches:" + requiredMissing);
+
     // A name that no tree reads is most likely a typo
     for (const std::string& name : fConfig.skipBranches)
     {
