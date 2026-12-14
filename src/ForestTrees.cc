@@ -172,7 +172,8 @@ void JetTreeData::attach(TChain* chain, const ForestConfig& config)
     {
         branches.add("refpt", &refPt);
         branches.add("refparton_flavor", &refPartonFlavor);
-        branches.add("refparton_flavorForB", &refPartonFlavorForB);
+        // Not in the 2018 ppRef (5.02 TeV) PYTHIA forest: every jet then has flavour 0 (undefined), as with the old reader
+        branches.addOptional("refparton_flavorForB", &refPartonFlavorForB, "jet flavour for B 0 (undefined) for every jet");
         branches.add("ngen", &nGen);
         branches.add("genpt", &genPt);
         branches.add("geneta", &genEta);

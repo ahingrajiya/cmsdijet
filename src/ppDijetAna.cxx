@@ -134,6 +134,7 @@ int main(int argc, char* argv[])
     {
         config.useTracks = true;
         config.trackTree = "ppTracks";
+        config.optionalTrackTree = true;  // a PYTHIA production without the track tree runs without tracks (warning)
     }
     config.countVertices = (maxVertices > 0);  // needs the track tree (5360 only)
     if (isMC && collEnergyGeV == 5020) config.filters = filters;

@@ -4,7 +4,8 @@
  *
  * Every tree is chained over the same files, and entry i of each is the same event. Files are checked when they are
  * added (they must open cleanly and hold every tree with as many entries as the event tree), so each file is opened
- * once at setup; the chains get the entry counts and do not open the files again until they read them.
+ * once at setup; the chains get the entry counts and do not open the files again until they read them. An optional
+ * tree is read if the first file chained has it (every later file must then have it too) and dropped if not.
  */
 
 #ifndef ForestChain_h
@@ -24,7 +25,8 @@ class ForestChain
 {
    public:
     /// @param trees paths of the trees to read; the first is the event tree (hiEvtAnalyzer/HiTree), which the others must match
-    explicit ForestChain(std::vector<std::string> trees);
+    /// @param optionalTrees those of trees (not the event tree) to read only if the first file chained has them
+    explicit ForestChain(std::vector<std::string> trees, std::vector<std::string> optionalTrees = {});
     ~ForestChain();
     /// @brief Not copyable: the chains hold the addresses of the readers' buffers
     ForestChain(const ForestChain&) = delete;
@@ -38,7 +40,7 @@ class ForestChain
     /// Throws std::runtime_error if the list cannot be read or if no file at all is usable.
     void addInput(const std::string& input, const std::string& listPrefix);
 
-    /// @brief Chain of the tree at path, or nullptr if that tree is not read
+    /// @brief Chain of the tree at path, or nullptr if that tree is not read (also an optional tree the input does not have)
     TChain* tree(const std::string& path) const;
     /// @brief Entries in the chained files
     long long entries() const { return fOffsets.back(); }
@@ -55,12 +57,18 @@ class ForestChain
    private:
     /// @brief Add one file if it passes the checks; false (reason printed and kept) if it does not
     bool addFile(const std::string& file);
-    /// @brief Empty if every tree is in f with as many entries as the event tree, otherwise why the file is skipped
-    std::string checkTrees(TFile* f, long long& nEntries) const;
+    /// @brief Empty if every tree is in f with as many entries as the event tree, otherwise why the file is skipped. Optional
+    /// trees not decided yet may be missing: they are listed in missingOptional
+    std::string checkTrees(TFile* f, long long& nEntries, std::vector<std::string>& missingOptional) const;
+    /// @brief Stop reading an optional tree that the first file chained (file) does not have
+    void dropTree(const std::string& path, const std::string& file);
 
     /// @brief Tree paths (the event tree first) and their chains, in the same order
     std::vector<std::string> fTrees;
     std::vector<std::unique_ptr<TChain>> fChains;
+    /// @brief Optional trees until the first file is chained (which decides them), and those it did not have
+    std::vector<std::string> fUndecided;
+    std::vector<std::string> fDropped;
     /// @brief First entry of each chained file, then the total
     std::vector<long long> fOffsets{0};
     /// @brief Chained files that could not be read to the end

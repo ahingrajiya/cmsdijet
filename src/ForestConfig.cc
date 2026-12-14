@@ -47,6 +47,7 @@ void ForestConfig::validate() const
     require(!useTracks || !trackTree.empty(), "useTracks needs a trackTree");
     require(!countVertices || (useTracks && isMiniAOD()), "countVertices needs the MiniAOD track tree (useTracks with a MiniAOD forest)");
     require(!readTrackQuality || useTracks, "readTrackQuality needs useTracks");
+    require(!optionalTrackTree || useTracks, "optionalTrackTree needs useTracks");
     require(!matchedJetsOnly || isMC, "matchedJetsOnly is for MC only");
     require(!useGenParticles || isMC, "useGenParticles is for MC only");
 

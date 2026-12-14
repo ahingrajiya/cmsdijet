@@ -122,7 +122,7 @@ class ForestReader : public BaseReader
     std::unique_ptr<JetId> fJetId;                 //!
     std::unique_ptr<Centrality> fCentrality;       //!
 
-    ClassDef(ForestReader, 1)
+    ClassDefOverride(ForestReader, 1)
 };
 
 #endif  // #define ForestReader_h

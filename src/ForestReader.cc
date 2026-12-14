@@ -113,8 +113,18 @@ std::vector<std::string> ForestReader::treesToRead() const
 void ForestReader::setupChains()
 {
     Log::section("ForestReader: input files");
-    fForest = std::make_unique<ForestChain>(treesToRead());
+    // Vertex counting reads the track tree, so it is required then even if optionalTrackTree is set
+    std::vector<std::string> optional;
+    if (fConfig.useTracks && fConfig.optionalTrackTree && !fConfig.countVertices) optional.push_back(trackTree(fConfig));
+    fForest = std::make_unique<ForestChain>(treesToRead(), optional);
     fForest->addInput(fConfig.inputFile, fConfig.xrootdPrefix);
+    if (fConfig.useTracks && !fForest->tree(trackTree(fConfig)))
+    {
+        fConfig.useTracks = false;
+        fConfig.readTrackQuality = false;
+        Log::warning("ForestReader", "the input has no ", trackTree(fConfig), ": running without tracks (no reco tracks, in-jet multiplicity 0, event multiplicity ",
+                     Event{}.multiplicity(), " for every event)");
+    }
     fEvents2Read = fForest->entries();
     if (fConfig.maxEvents != -1 && fConfig.maxEvents < fEvents2Read)
         fEvents2Read = fConfig.maxEvents;
@@ -183,7 +193,9 @@ void ForestReader::report()
     report << "Use Jet Branch               :\t " << c.useJets << "\n";
     report << "Jet Collection Name          :\t " << c.jetCollection << "\n";
     report << "Matched Jets Only            :\t " << c.matchedJetsOnly << "\n";
-    report << "Use Track Branch             :\t " << c.useTracks << (c.useTracks ? " (" + c.trackTree + "/trackTree)" : std::string()) << "\n";
+    report << "Use Track Branch             :\t " << c.useTracks
+           << (c.useTracks ? " (" + c.trackTree + "/trackTree" + (c.optionalTrackTree && !c.countVertices ? ", only if the input has it" : "") + ")" : std::string())
+           << "\n";
     report << "Count Primary Vertices       :\t " << c.countVertices << "\n";
     report << "Use Gen Tracks               :\t " << c.useGenParticles << "\n";
     if (!c.jecFiles.empty() || c.jeuType != 0) report << "JEC/JEU Directory            :\t " << c.auxDir << "/" << c.systemName() << "_" << c.energyGeV << "/JEC\n";

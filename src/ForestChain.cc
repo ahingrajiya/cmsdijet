@@ -19,9 +19,14 @@
 #include <stdexcept>
 
 //_________________
-ForestChain::ForestChain(std::vector<std::string> trees) : fTrees{std::move(trees)}
+ForestChain::ForestChain(std::vector<std::string> trees, std::vector<std::string> optionalTrees) : fTrees{std::move(trees)}, fUndecided{std::move(optionalTrees)}
 {
     if (fTrees.empty()) throw std::invalid_argument("ForestChain: no tree to read");
+    for (const std::string& path : fUndecided)
+    {
+        if (std::find(fTrees.begin() + 1, fTrees.end(), path) == fTrees.end())
+            throw std::invalid_argument("ForestChain: optional tree " + path + " is not one of the trees read (or is the event tree)");
+    }
     for (const std::string& path : fTrees) fChains.push_back(std::make_unique<TChain>(path.c_str()));
 }
 
@@ -39,7 +44,11 @@ TChain* ForestChain::tree(const std::string& path) const
 void ForestChain::addInput(const std::string& input, const std::string& listPrefix)
 {
     std::cout << "ForestChain: trees read in step:";
-    for (const std::string& path : fTrees) std::cout << " " << path;
+    for (const std::string& path : fTrees)
+    {
+        std::cout << " " << path;
+        if (std::find(fUndecided.begin(), fUndecided.end(), path) != fUndecided.end()) std::cout << " (optional)";
+    }
     std::cout << std::endl;
     std::cout << "ForestChain: input " << input << std::endl;
 
@@ -95,6 +104,7 @@ bool ForestChain::addFile(const std::string& file)
 {
     std::string reason;
     long long nEntries = 0;
+    std::vector<std::string> missingOptional;
     {
         std::unique_ptr<TFile> f{TFile::Open(file.c_str())};
         if (!f || f->IsZombie())
@@ -104,7 +114,7 @@ bool ForestChain::addFile(const std::string& file)
         else if (f->GetNkeys() == 0)
             reason = "has no keys";
         else
-            reason = checkTrees(f.get(), nEntries);
+            reason = checkTrees(f.get(), nEntries, missingOptional);
     }
     if (!reason.empty())
     {
@@ -118,6 +128,9 @@ bool ForestChain::addFile(const std::string& file)
         std::cout << "Leaving out " << file << ": no events" << std::endl;
         return false;
     }
+    // The first file chained decides the optional trees: read if it has them (then every later file must have them too)
+    for (const std::string& path : missingOptional) dropTree(path, file);
+    fUndecided.clear();
     std::cout << "Adding file to chain: " << file << std::endl;
     // With the entry count given, the chains do not open the file until they read it
     for (const auto& chain : fChains) chain->AddFile(file.c_str(), nEntries);
@@ -127,7 +140,7 @@ bool ForestChain::addFile(const std::string& file)
 }
 
 //_________________
-std::string ForestChain::checkTrees(TFile* f, long long& nEntries) const
+std::string ForestChain::checkTrees(TFile* f, long long& nEntries, std::vector<std::string>& missingOptional) const
 {
     const auto* evt = dynamic_cast<TTree*>(f->Get(fTrees.front().c_str()));
     if (!evt) return "no " + fTrees.front();
@@ -135,10 +148,25 @@ std::string ForestChain::checkTrees(TFile* f, long long& nEntries) const
     for (std::size_t k = 1; k < fTrees.size(); ++k)
     {
         const auto* t = dynamic_cast<TTree*>(f->Get(fTrees[k].c_str()));
+        if (!t && std::find(fUndecided.begin(), fUndecided.end(), fTrees[k]) != fUndecided.end())
+        {
+            missingOptional.push_back(fTrees[k]);
+            continue;
+        }
         if (!t) return fTrees[k] + " missing";
         if (t->GetEntries() != nEntries) return fTrees[k] + " has " + std::to_string(t->GetEntries()) + " entries, " + fTrees.front() + " " + std::to_string(nEntries);
     }
     return "";
+}
+
+//_________________
+void ForestChain::dropTree(const std::string& path, const std::string& file)
+{
+    const auto it = std::find(fTrees.begin(), fTrees.end(), path);
+    fChains.erase(fChains.begin() + (it - fTrees.begin()));
+    fTrees.erase(it);
+    fDropped.push_back(path);
+    Log::warning("ForestChain", "the first file chained has no ", path, ": that optional tree is not read (", file, ")");
 }
 
 //_________________
@@ -171,6 +199,7 @@ bool ForestChain::getEntry(const long long i)
 //_________________
 void ForestChain::printSummary(std::ostream& out) const
 {
+    for (const std::string& path : fDropped) out << "ForestChain: optional tree " << path << " not read: the input does not have it\n";
     if (!fSkippedFiles.empty())
     {
         out << "ForestChain: " << fSkippedFiles.size() << " input file(s) skipped when added:\n";

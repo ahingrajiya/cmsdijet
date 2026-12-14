@@ -171,7 +171,8 @@ struct JetTreeData
     int pfNHM[kMaxJets]{};
     int pfNEM[kMaxJets]{};
     int pfMUM[kMaxJets]{};
-    /// @brief MC: pT and parton flavours of the matched generated jet (refpt < 0: no match)
+    /// @brief MC: pT and parton flavours of the matched generated jet (refpt < 0: no match); refparton_flavorForB stays 0
+    /// (undefined) for every jet if the forest does not have it
     float refPt[kMaxJets]{};
     int refPartonFlavor[kMaxJets]{};
     int refPartonFlavorForB[kMaxJets]{};

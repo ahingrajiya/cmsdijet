@@ -79,6 +79,10 @@ struct ForestConfig
     bool readTrackQuality{false};
     /// @brief Count the non-fake primary vertices (Event::nVertices) from isFakeVtx of the MiniAOD track tree
     bool countVertices{false};
+    /// @brief Read the tracks only if the input has the track tree, as the first file chained shows: without it the job
+    /// warns and runs without tracks (no reco tracks; the event multiplicity keeps its default). Not with countVertices,
+    /// which needs the tree: then it stays required
+    bool optionalTrackTree{false};
     /// @brief MC: read the generated particles (HiGenParticleAna/hi)
     bool useGenParticles{false};
     /// @brief Read rho for the L1FastJet JEC from ggHiNtuplizer/EventTree; otherwise defaultRho is used
